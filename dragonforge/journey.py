@@ -20,6 +20,12 @@ reserves=[
  [(-29,47,10,10),(-41,20,7,7)],
  [(x,18,8,7) for x in (-76,-55,55,76)]]
 
+def reserved(c):
+    if c.index==4:
+        from .hotel import obstacles
+        return obstacles(c)
+    return reserves[c.index]
+
 def free_space(coast,obstacles,margin):
     # One-unit conservative clearance mask for planning only. No raster
     # vertices are ever transferred into the mesh.
@@ -35,7 +41,7 @@ def free_space(coast,obstacles,margin):
 
 def graph(plan,c,rng,margin):
     rooms,_,_,_,coast,*_=plan
-    obstacles=reserves[c.index]+[(x,y,12,12) for x,y in rooms]
+    obstacles=reserved(c)+[(x,y,12,12) for x,y in rooms]
     mask=free_space(coast,obstacles,margin)
     candidates=np.argwhere(mask)-200
     chosen=rng.sample(range(len(candidates)),min(440,len(candidates)))
@@ -77,7 +83,7 @@ def path(points,adj,start,end,allowed):
 
 def circuit(c,plan):
     rng=Random(9109*c.seed+617*c.index)
-    focus=list(plan[0])+[(x,y) for x,y,*_ in reserves[c.index]]
+    focus=list(plan[0])+[(x,y) for x,y,*_ in reserved(c)]
     for margin in (13,11) if c.index==0 else (11,9):
         points,adj=graph(plan,c,rng,margin)
         for attempt in range(120):

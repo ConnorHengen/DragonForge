@@ -62,6 +62,9 @@ worlds=[
 ]
 
 def design(c):
+    if c.index==4:
+        from .hotel import boundary
+        return boundary(c)
     form,arms,radii=worlds[c.index]
     rng=Random(1039*c.seed+c.index)
     arms=list(arms)
@@ -93,13 +96,13 @@ def draw(c):
     rooms={(flip*(2*i-len(line)+1)*10+x,y+j*20):ch
            for j,line in enumerate(lines) for i,ch in enumerate(line) if ch!='.'}
     # Mirroring an asymmetric wing can put a room across a fixed waterfall.
-    if c.index!=0 and any(abs(a-i)<w+11 and abs(b-j)<d+11
+    if c.index not in (0,4) and any(abs(a-i)<w+11 and abs(b-j)<d+11
                           for a,b in rooms for i,j,w,d in reserves[c.index]):
         flip=-flip
         rooms={(2*x-a,b):k for (a,b),k in rooms.items()}
     # Add an attached, accessible wing only where the landmark drawing
     # leaves room for it. Two-sided adjacency rejects diagonal pinches.
-    if c.index!=0:
+    if c.index not in (0,4):
         for _ in range((c.seed+c.index)%3):
             candidates=[]
             for a,b in rooms:
@@ -123,7 +126,9 @@ def draw(c):
         if c.seed%3==0:rooms[(20,35)]='G'
         if c.seed%3==1:rooms[(-43,-12)]='G'
         if c.seed%3==2:rooms[(44,20)]='H'
-    if c.index==4:entries.add(((0,16),(0,-1)))
+    if c.index==4:
+        from .hotel import drawing
+        rooms,entries=drawing(c)
     for pt in rooms:
         if not any(p==pt for p,d in entries) and not any((pt[0]+dx,pt[1]+dy) in rooms for dx,dy in ((20,0),(-20,0),(0,20),(0,-20))):
             entries.add((pt,(0,-1)))
@@ -151,6 +156,10 @@ def draw(c):
     for growth in (0,14,30,48):
         shore=[(a*(1+growth/(a*a+b*b)**.5),b*(1+growth/(a*a+b*b)**.5),0) for a,b,_ in coast]
         plan=(rooms,entries,land,heights,shore,phase,flip)
+        if c.index==4:
+            from .hotel import promenade
+            walk=promenade(c)
+            if walk:return plan,walk
         path=circuit(c,plan)
         if path:return plan,path
     raise ValueError('No clear route through the selected landscape')

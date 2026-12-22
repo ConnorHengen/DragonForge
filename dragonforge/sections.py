@@ -138,7 +138,40 @@ def basement(b,o,inner):
             strip(b.emit,narrow,[up(p,-4) for p in base],10)
         else:
             strip(b.emit,inner,base,16)
-            strip(b.emit,base,[up(p,-4) for p in base],0)
+            # The lobby end rises under the facade, then opens onto a
+            # flight of ten steps. Match all ten threshold edges exactly.
+            head=[up(p,-.75) for p in base]
+            low=[up(p,-4) for p in base]
+            portals.append((head[:11],low[:11]))
+            for j in range(10):
+                b.emit([base[j],base[j+1],head[j+1],head[j]],0)
+            for j in range(10):
+                l,r=base[40-j if j else 0],base[10+j]
+                L,R=base[39-j],base[11+j]
+                h=(-400+38*j)/100
+                a,d,e,f=[up(p,h) for p in (l,r,R,L)]
+                if j:
+                    b.emit([up(l,prev_h),up(r,prev_h),d,a],17)
+                # Split the long wall edge at the following riser.
+                left=[L,l,a,f]
+                right=[r,R,e,d]
+                if not j:
+                    left.insert(2,head[0])
+                    right.append(head[10])
+                if j<9:
+                    next_h=(-400+38*(j+1))/100
+                    left.append(up(L,next_h))
+                    right.insert(2,up(R,next_h))
+                fan(b.emit,left,between(L,a,.5),0)
+                fan(b.emit,right,between(R,d,.5),0)
+                prev_h=h
+                tread=[a,d,e,f]
+                if j==0:tread=low[:11]+[e,f]
+                if j==9:tread=[a,d]+[up(p,h) for p in base[20:31]]
+                fan(b.emit,tread,between(a,e,.5),16)
+            for j in range(20,30):
+                b.emit([base[j],base[j+1],up(base[j+1],h),up(base[j],h)],0)
+            continue
         a=[up(p,-4) for p in base]
         d=[up(p,-8) for p in base]
         start=20 if outside else 0
@@ -155,4 +188,4 @@ def basement(b,o,inner):
         b.emit([B[j],D[j],D[j+1],B[j+1]],16)
     b.emit([A[0],C[0],D[0],B[0]],0)
     b.emit([A[-1],B[-1],D[-1],C[-1]],0)
-    b.routes.append([(x,-13,2),(x,-13,-6),(x,y,-6),(x,y,2)])
+    b.routes.append([(x,-13,2),(x,-13,-6),(x,y-3,-2.3),(x,y+3,1.7)])

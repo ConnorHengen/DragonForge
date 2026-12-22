@@ -6,12 +6,14 @@ from .perimeter import up,between,strip,fan,profile,circle
 
 def garden(b):
     # Alternating hedge openings on either side of the path.
+    from .hotel import estate
+    cx,cy=estate(b.c)[4]
     for i in range(5):
-        x=18+i*4
-        y=-36+(4 if i%2 else -3)
+        x=cx-10+i*5
+        y=cy+(4 if (i+b.c.seed)%2 else -4)
         ring=[(x+u,y+v,0) for u,v in [(-.8,-8),(.8,-8),(.8,8),(-.8,8)]]
         b.holes.append(ring)
-        profile(b.emit,ring,(x,y,0),[(1,2.6,7),(.79,3,8)],7)
+        profile(b.emit,ring,(x,y,0),[(1,2.6,8),(.79,3,8)],8)
 
 def contains(loop,x,y):
     crossings=0
@@ -39,7 +41,7 @@ def ground(b):
         pts.extend(loop)
     boundary_count=len(pts)
     def keep(x,y):
-        return contains(coast,x,y) and not any(contains(loop,x,y) for loop in b.holes)
+        return contains(coast,x,y) and sum(contains(loop,x,y) for loop in b.holes)%2==0
     phase=b.plan[5]
     spacing=8-.8*b.c.geometry
     for j in range(-36,37):
@@ -99,8 +101,8 @@ def grove(b):
             if abs(x)<10 or (abs(x)<35 and y>-10):continue
             if hypot(x,y)>58:continue
             if any(contains(r,x,y) or distance(r,x,y)<6 for r in b.holes):continue
-            if any(abs(x-u)<15 and abs(y-v)<15 for u,v in b.plan[0]):continue
-            if b.c.index==4 and 12<x<40 and y<-18:continue
+            if any(abs(x-u)<20 and abs(y-v)<20 for u,v in b.plan[0]):continue
+
             o=(x,y,0)
             ring=circle(o,2.1,8 if paved else 14)
             b.holes.append(ring)

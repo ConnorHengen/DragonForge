@@ -160,6 +160,22 @@ def paint(p,seed):
         shade=.73+.21*dy/16+.06*sin(4*x+y)
         shade+=.17*(abs(dy-lip)<1)-.24*(abs(dy-lip-1.6)<.85)-.18*((abs(dx)>7)&(dy>5))
         put(i,light(base,shade))
+    if p==4:
+        # Poolside faience with four lotus leaves per repeating floor tile.
+        u,v=x%32-15.5,y%32-15.5
+        diamond=abs(u)+abs(v)
+        border=(diamond>14)&(diamond<16)
+        petals=((abs(u)-6)**2+3*v*v<12)|((abs(v)-6)**2+3*u*u<12)
+        stone=light(s,.91+.034*sin(x+y)+.03*sin(4*y-x))
+        put(16,mix(border,t*.83,mix(petals,r*.48+s*.47,
+               mix(diamond<3,gold,stone))))
+        hedge=light(g*.55,.81+.13*sin(x-y)+.12*sin(3*y))
+        for _ in range(130):
+            X,Y=rng.integers(0,64,2)
+            tilt=rng.uniform(-1,1)
+            stroke(hedge,X,Y,3,5,tilt,g*.3,.82)
+            stroke(hedge,X,Y+2,2,4,tilt,g*rng.uniform(.6,1.15),.9)
+        put(8,hedge)
     return tiles
 
 # Three whole repeats inside each padded slot allow faces to cross a repeat

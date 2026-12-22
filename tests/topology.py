@@ -88,9 +88,11 @@ def verify(mesh,builder):
 
 seen_layouts=set()
 cases=[(2,17,1)]
+if "--hotel" in sys.argv:cases=[(2,k,1) for k in range(5)]
 if "--extended" in sys.argv:cases.extend([(1,0,.05),(3,42,1.5),(4,683,20)])
 for detail,seed,scale in cases:
     for i,name in enumerate(names):
+        if "--hotel" in sys.argv and i!=4:continue
         cfg=SimpleNamespace(index=i,preset=name,seed=seed,scale=scale,geometry=detail,
                             arch=detail,interior=min(detail,3),terrain=detail,decor=detail,
                             bright=1.15,res=288,mode='ONE',distortion=10)

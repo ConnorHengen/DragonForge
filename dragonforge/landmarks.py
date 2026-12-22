@@ -85,9 +85,12 @@ def landmarks(b):
     elif i==3:
         for x in (-67,-48,48,68):cascade(b,x,30,8,10)
     elif i==4:
-        o,r=footprint(b,-12,-41,20,10,24)
-        profile(b.emit,r,o,[(.94,-.6,8),(.87,-1,19),(.4,-1,12),(.32,1,0)],7)
-        fountain(b,48,9)
+        from .hotel import estate
+        _,_,pools,jet,*_=estate(b.c)
+        for pool in pools:
+            o,r=footprint(b,*pool,24)
+            profile(b.emit,r,o,[(.95,.35,0),(.9,.35,17),(.87,-.4,3),(.36,-.4,12),(.29,.8,0)],7)
+        fountain(b,*jet)
     elif i==5:
         for x,h in ((-25,19),(0,27),(25,16)):tower(b,x,-10,7,h,'silo')
     elif i==6:

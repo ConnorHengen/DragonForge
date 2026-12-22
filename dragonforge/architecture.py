@@ -20,6 +20,9 @@ def valley(k):
     return [(9,1,0),(9,1.6,17),(6,5,4),(4,6,4)]
 
 def hotel(k):
+    if k=='B':return [(9,.8,0),(8,1,17),(7,8,21),(8,8.5,14),(8,9,17),(2,18,3),(.6,21,14)]
+    if k=='D':return [(9,.5,17),(8.8,2,3),(8.3,4,3),(7,6,3),(5,7.5,3),(2,8.5,14),(1,10,2)]
+    if k=='G':return [(9.8,.4,2),(8,2,4),(7,2.4,14),(6,2.5,16)]
     h=7 if k=='L' else 4
     return [(9.8,.35,14),(9.7,.8,2),(8.7,1,16),(8.7,h,21),(9.4,h+.45,17),
             (9.4,h+.8,14),(6,h+4,4),(5.6,h+4.4,17),(5,h+4.6,16)]
@@ -69,7 +72,7 @@ def crown(b,base,o,kind):
     chart=chain(base,8)
     v=0
     for r,h,t in styles[b.c.index](kind):
-        rounded=kind in 'BSK' or (kind=='D' and b.c.index in (0,8,12))
+        rounded=kind in 'BSK' or (kind=='D' and b.c.index in (0,4,8,12))
         ring=[up(between(o,p,r/hypot(p[0]-o[0],p[1]-o[1]) if rounded else r/10),h) for p in base]
         v=course(b,prev,ring,t,False,v,chart)
         prev=ring

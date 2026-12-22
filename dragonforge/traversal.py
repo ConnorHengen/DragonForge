@@ -139,7 +139,10 @@ def highroad(b):
                     uv=[(0,x),(0,y),(.625,y),(.625,x)] if k==0 else None
                     b.emit([old[k],new[k],new[m],old[m]],t,uv)
                 old=new
-        if jump:
+        if jump and b.c.index==4 and run>15 and abs(q[2]-p[2])*(3+gap)/run<1.4:
+            from .hotel import lily_crossing
+            lily_crossing(b,p,q,run,gap,span,section)
+        elif jump:
             lo=.5-gap/(2*run)
             hi=1-lo
             span(0,lo)

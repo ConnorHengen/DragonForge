@@ -9,7 +9,7 @@ import sys
 # before importing any new consumer, including during recovery from a failed load.
 def _load_modules():
     invalidate_caches()
-    for name in ('art', 'mapping', 'perimeter', 'journey', 'layouts', 'architecture',
+    for name in ('art', 'mapping', 'perimeter', 'hotel', 'journey', 'layouts', 'architecture',
                  'sections', 'landscape', 'districts', 'traversal', 'landmarks', 'build'):
         qualified = f'{__package__}.{name}'
         cached = sys.modules.get(qualified)
@@ -123,7 +123,7 @@ class DFGenerate(bpy.types.Operator):
                 view.view_location=goal
                 view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.11.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.12.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -168,7 +168,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.11.0'
+    bl_label='DragonForge 0.12.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
@@ -182,6 +182,9 @@ class DFPanel(bpy.types.Panel):
             l.operator('dragonforge.control',text='Cancel').stop=True
         else:
             for k in DFSettings.__annotations__:l.prop(c.scene.dragonforge,k)
+            if c.scene.dragonforge.preset=="Hotel Gardens":
+                from .hotel import estate
+                l.label(text=estate(c.scene.dragonforge)[0], icon="HOME")
             l.operator('dragonforge.generate',text='GENERATE COMPLETE TEXTURED LEVEL')
 
             if _user_repository(c):
