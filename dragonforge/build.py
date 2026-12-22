@@ -2,12 +2,13 @@
 from random import Random
 import bpy,bmesh
 from mathutils import Vector
-from .art import material
+from .art import material,repeat
+from math import floor
 from .layouts import draw,names
-from .sections import district,inside
-from .perimeter import bridge
+from .sections import room
+from .landscape import site,ramparts,ground,garden,terraces,grove
 
-stages=[f'District {k+1}' for k in range(8)]+[f'Crossings {k+1}' for k in range(4)]+[
+stages=['Cliff walk','Forecourt','East bank','West bank','Outcrop']+[f'Wing {k+1}' for k in range(5)]+['Garden','Terrain',
         'Painting atlas','Mapping','Illumination','Assembly']
 
 class Builder:
@@ -18,7 +19,9 @@ class Builder:
         self.mat=None
         self.plan=draw(c)
         self.routes=[]
-        self.ports={}
+        self.bounds=[]
+        self.holes=[]
+        self.rng=Random(c.seed*17+c.index)
 
     def emit(self,points,t):
         self.faces.append((tuple(points),t))
@@ -28,16 +31,16 @@ class Builder:
 
     def stage(self,k):
         first=len(self.faces)
-        rooms,edges=self.plan
-        if k<len(rooms):
-            district(self,k,Random(self.c.seed*113+k))
-        elif k>=8:
-            for n in range(k-8,len(edges),4):
-                i,j=edges[n]
-                mode='hall' if rooms[i][3] in inside or rooms[j][3] in inside else 'pass'
-                if (n+self.c.seed)%3==0:mode='bridge'
-                bridge(self,self.ports[i,j],self.ports[j,i],
-                       5 if self.c.index in (1,6,7,10) else 16,Random(self.c.seed*97+n),mode)
+        rooms=self.plan[0]
+        if k==0:ramparts(self)
+        elif k<5:site(self,k-1)
+        elif k<10:
+            for pt in list(rooms)[k-5::5]:room(self,pt,rooms[pt])
+        elif k==10:
+            if self.c.index==4:garden(self)
+            terraces(self)
+            grove(self)
+        else:ground(self)
         group=self.faces[first:]
         self.groups.append(group)
         self.layers.append(self.attributes(group))
@@ -72,26 +75,32 @@ class Builder:
             a,b,c=pts[:3]
             normal=(b-a).cross(c-a).normalized()
             sun=max(0,normal.dot(Vector((-.48,-.57,.66))))
-            # Preserve a trim or emblem as a whole. Crop repeating artwork
-            # to the surface aspect ratio instead of stretching thin strips.
-            width=(b-a).length
-            height=(pts[-1]-a).length
-            if len(pts)==4:
-                width=(width+(pts[2]-pts[3]).length)*.5
-                height=(height+(pts[2]-b).length)*.5
-            u_span=v_span=1.
-            if t in (0,4,5,7,8,9,10,11,12,13,16,19,23):
-                extent=max(width,height,1.6*self.c.scale)
-                u_span=max(.06,width/extent)
-                v_span=max(.06,height/extent)
-            coords=[(0,0),(1,0),(1,1),(0,1)]
-            if len(poly)==3:
-                apex=(c-a).dot(b-a)/max(1e-14,(b-a).length_squared)
-                coords[2]=(max(0,min(1,apex)),1)
+            if t in repeat:
+                # Shared world-space projection keeps adjacent terrain triangles
+                # in phase. Vertical surfaces use height as their V coordinate.
+                axis=max(range(3),key=lambda i:abs(normal[i]))
+                def project(v):
+                    x,y,z=v
+                    if axis==2:return x,y
+                    if axis==0:return (y if normal.x>0 else -y),z
+                    return (-x if normal.y>0 else x),z
+                raw=[project(p) for p in poly]
+                size=8 if t in (0,3,4,10,16) else 10
+                coords=[]
+                for values in zip(*raw):
+                    low=min(values)
+                    span=max(values)-low
+                    period=max(size,span/1.96)
+                    start=floor(low/period)
+                    coords.append([.00001+.99998*(v/period-start)/3 for v in values])
+                coords=list(zip(*coords))
+            else:
+                coords=[(0,0),(1,0),(1,1),(0,1)]
+                if len(poly)==3:coords[2]=(.5,1)
+                elif abs(normal.z)<.6 and abs((b-a).z)>abs((pts[-1]-a).z):
+                    coords=[(1,0),(1,1),(0,1),(0,0)]
             for (x,y,z),(u,v) in zip(poly,coords):
-                u=.5+(u-.5)*u_span
-                v=.5+(v-.5)*v_span
-                uv.extend(((72*(t%4)+4.5+63*u)/288,(72*(t//4)+4.5+63*v)/576))
+                uv.extend(((72*(t%4)+4.001+63.998*u)/288,(72*(t//4)+4.001+63.998*v)/576))
                 power=self.c.bright*max(.48,min(1,.8+.025*z))
                 if normal.z<-.5:power*=.72
                 if z<0:power*=.81

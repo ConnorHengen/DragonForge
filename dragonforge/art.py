@@ -100,14 +100,66 @@ def paint(p,seed):
         eye=mix((x-32)**2/420+(y-32)**2/48<1,d*.28,eye)
         eye=mix((x-24)**2+(y-42)**2<19,np.array([255,251,209]),eye)
         tiles[21]=np.clip(eye/255,0,1)
-    return np.vstack([np.hstack([np.pad(i,((4,4),(4,4),(0,0)),mode='edge') for i in tiles[j:j+4]]) for j in range(0,32,4)])
-    
+    # Paint on a torus. Brush centres wrap in both directions, including
+    # strokes straddling a tile boundary. Broad values precede the accents.
+    def stroke(canvas,cx,cy,rx,ry,lean,color,opacity):
+        dy=(y-cy+32)%64-32
+        dx=(x-cx-lean*dy+32)%64-32
+        weight=np.clip(2.6*(1-(dx/rx)**2-(dy/ry)**2),0,1)*opacity
+        canvas+=(color-canvas)*weight[...,None]
+    def put(i,a):
+        tiles[i]=np.clip(a/255,0,1)
+    for i,base in ((7,g),(8,g*.56+s*.32)):
+        a=light(base,.83+.08*sin(x+5*sin(y))+.06*sin(2*y-x))
+        for _ in range(68):
+            X,Y=rng.integers(0,64,2)
+            stroke(a,X,Y,10,4,-.7,base*rng.uniform(.62,1.16),.45)
+        for _ in range(43):
+            X,Y=rng.integers(0,64,2)
+            for tilt in (-.6,.3,1):
+                stroke(a,X+tilt*2,Y,1.2,3,tilt,base*.53,.65)
+                stroke(a,X+tilt*2,Y+1,1,2.5,tilt,base*1.13+s*.13,.8)
+        put(i,a)
+    for i,base in ((0,s),(10,d),(16,s*.8+d*.16)):
+        u=(x+16*(y//16) if i!=16 else x)%32
+        v=y%(16 if i!=16 else 32)
+        stain=.045*sin(x+3*sin(y))+.04*sin(3*x+2*y)
+        a=light(base,.88+stain+.08*sin(2*y)-.25*((u==0)|(v==0))+.15*((u==1)|(v==1)))
+        for X,Y in ((3,9),(27,28),(42,51),(61,3),(8,44),(34,5)):
+            stroke(a,X,Y,6,1.4,-1,base*.58,.35)
+            stroke(a,X,Y+2,5,1,-1,s,.31)
+        put(i,a)
+    band=(y+2*sin(x)+sin(3*x)+1.2*sin(2*y+x))%16
+    a=light(s*.58+r*.33,.68+.018*band+.17*(band<2)-.23*(band>14)+.05*sin(x+2*y))
+    for X,Y in ((4,14),(45,31),(19,29),(38,48),(51,11),(11,48)):
+        stroke(a,X,Y,11,2,-1,d,.25)
+        stroke(a,X,Y+2,8,1,1,s,.52)
+    put(9,a)
+    for i,base in ((3,t),(4,r)):
+        u=(x+8*(y//16))%16
+        v=(y+2*sin(4*x))%16
+        put(i,light(base,.74+.017*v+.15*(v<2)-.21*((v>14)|(u==0))+.07*sin(4*x)))
+    wave=sin(y*4+5*sin(x))+sin(y*6+4*sin(x*2+y))
+    put(12,light(w,.84+.095*wave+.43*(wave>1.52)))
+    put(13,light(w,.91+.12*sin(x*7+3*sin(y))+.18*sin(x*3+y)))
+    put(19,light(w,.94+.1*wave+.54*(wave>1)))
+    return tiles
+
+# Three whole repeats inside each padded slot allow faces to cross a repeat
+# without sampling the neighbouring material or requiring shader UV wrapping.
+repeat={0,3,4,5,7,8,9,10,12,13,16,19,23}
+
 def material(cfg):
     n=cfg.res
     pic=paint(cfg.index,cfg.seed)
     pix=np.ones((2*n,n,4),np.float32)
-    ids=np.arange(n)*288//n
-    pix[:,:,:3]=pic[(np.arange(2*n)*288//n)[:,None],ids]
+    unit=n//288
+    side=72*unit
+    for i,tile in enumerate(pic):
+        ids=np.arange(64*unit)*(3 if i in repeat else 1)//unit%64
+        block=np.pad(tile[ids[:,None],ids],((4*unit,4*unit),(4*unit,4*unit),(0,0)),mode='edge')
+        x0,y0=i%4*side,i//4*side
+        pix[y0:y0+side,x0:x0+side,:3]=block
     im=bpy.data.images.new('DragonForge • '+cfg.preset,n,2*n)
     im.pixels.foreach_set(pix.ravel())
     im.pack()

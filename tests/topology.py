@@ -51,7 +51,7 @@ def verify(mesh,builder):
     tree=BVHTree.FromBMesh(bm)
     for a,b in tree.overlap(tree):
         if a<b:
-            assert set(bm.faces[a].verts).intersection(bm.faces[b].verts),(a,b)
+            assert set(bm.faces[a].verts).intersection(bm.faces[b].verts),(a,b,bm.faces[a].calc_center_median(),bm.faces[b].calc_center_median())
     route_checks(tree,builder)
     bm.free()
 
@@ -62,7 +62,7 @@ for detail,seed,scale in cases:
     for i,name in enumerate(names):
         cfg=SimpleNamespace(index=i,preset=name,seed=seed,scale=scale,geometry=detail,
                             arch=detail,interior=min(detail,3),terrain=detail,decor=detail,
-                            bright=1.15,res=288,mode='ONE')
+                            bright=1.15,res=288,mode='ONE',distortion=10)
         builder=Builder(cfg)
         signature=repr(builder.plan)
         assert signature not in seen_layouts
@@ -75,3 +75,19 @@ for detail,seed,scale in cases:
         print(name,detail,len(obj.data.polygons),flush=True)
         verify(obj.data,builder)
         bpy.data.objects.remove(obj,do_unlink=True)
+
+# Both extremes change terrain and keep every room vertex fixed.
+from dragonforge.sections import room
+for i in (0,4):
+    for amount in (0,100):
+        cfg=SimpleNamespace(index=i,preset=names[i],seed=42,scale=1,geometry=2,
+            arch=2,interior=2,terrain=2,decor=2,bright=1.15,res=864,mode='ONE',distortion=amount)
+        b=Builder(cfg)
+        for pt,kind in b.plan[0].items():room(b,pt,kind)
+        if amount==0:fixed,coast=b.faces,b.plan[4]
+        else:assert fixed==b.faces and coast!=b.plan[4]
+        b=Builder(cfg)
+        list(b.run())
+        verify(b.results[0].data,b)
+        bpy.data.objects.remove(b.results[0],do_unlink=True)
+        print(names[i],amount,'%',flush=True)
