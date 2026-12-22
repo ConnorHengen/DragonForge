@@ -26,7 +26,7 @@ def show_atlas(space,scale):
     view.view_perspective='PERSP'
     view.view_rotation=Vector((-34,79,-54)).to_track_quat('-Z','Y')
     view.view_location=(0,0,8*scale)
-    view.view_distance=130*scale
+    view.view_distance=275*scale
 
 
 class DFSettings(bpy.types.PropertyGroup):
@@ -97,7 +97,7 @@ class DFGenerate(bpy.types.Operator):
                 ob.select_set(True)
             c.view_layer.objects.active=self.build.results[0]
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.5.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.7.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -116,7 +116,7 @@ class DFControl(bpy.types.Operator):
         return {'FINISHED'}
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.5.0'
+    bl_label='DragonForge 0.7.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
