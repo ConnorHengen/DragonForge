@@ -1,0 +1,9 @@
+schema_version = "1.0.0"
+id = "dragonforge"
+version = "0.1.0"
+name = "DragonForge"
+tagline = "Build painted fantasy landscapes and architectural interiors"
+maintainer = "DragonForge"
+type = "add-on"
+blender_version_min = "4.3.0"
+license = ["SPDX:GPL-3.0-or-later"]
