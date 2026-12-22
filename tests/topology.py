@@ -41,6 +41,18 @@ def verify(mesh,builder):
     nodes=mesh.materials[0].node_tree.nodes
     assert nodes.active.image.packed_file and nodes.active.interpolation=='Closest'
     import numpy as np
+    from dragonforge.art import repeat,trim
+    image=nodes.active.image
+    data=np.empty(len(image.pixels),np.float32)
+    image.pixels.foreach_get(data)
+    data=data.reshape(image.size[1],image.size[0],4)
+    unit=image.size[0]//288
+    period=64*unit//3
+    for t in repeat|trim:
+        x,y=(72*(t%4)+4)*unit,(72*(t//4)+4)*unit
+        block=data[y:y+3*period,x:x+3*period]
+        assert np.array_equal(block[:,:period],block[:,period:2*period])
+        if t in repeat:assert np.array_equal(block[:period],block[period:2*period])
     uv=np.empty(len(mesh.loops)*2,np.float32)
     mesh.uv_layers.active.data.foreach_get('uv',uv)
     assert all(len(face.vertices)==3 and face.material_index==0 for face in mesh.polygons)

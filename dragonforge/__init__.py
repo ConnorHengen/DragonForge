@@ -3,10 +3,10 @@ from bpy.props import IntProperty,FloatProperty,EnumProperty,PointerProperty
 from types import SimpleNamespace
 from mathutils import Vector
 from importlib import reload
-from . import perimeter,layouts,art,sections,landscape,districts,traversal,landmarks,build
+from . import art,mapping,perimeter,layouts,architecture,sections,landscape,districts,traversal,landmarks,build
 
 # Blender can keep previous package submodules in memory across ZIP upgrades.
-for component in (perimeter,layouts,art,sections,landscape,districts,traversal,landmarks,build):
+for component in (art,mapping,perimeter,layouts,architecture,sections,landscape,districts,traversal,landmarks,build):
     reload(component)
 from .build import Builder,names,stages
 
@@ -100,7 +100,7 @@ class DFGenerate(bpy.types.Operator):
                 ob.select_set(True)
             c.view_layer.objects.active=self.build.results[0]
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.9.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.10.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -119,7 +119,7 @@ class DFControl(bpy.types.Operator):
         return {'FINISHED'}
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.9.0'
+    bl_label='DragonForge 0.10.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'

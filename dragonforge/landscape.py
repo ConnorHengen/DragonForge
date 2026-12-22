@@ -101,15 +101,14 @@ def grove(b):
             if any(abs(x-u)<15 and abs(y-v)<15 for u,v in b.plan[0]):continue
             if b.c.index==4 and 12<x<40 and y<-18:continue
             o=(x,y,0)
-            ring=circle(o,2.1,8)
+            ring=circle(o,2.1,8 if paved else 14)
             b.holes.append(ring)
             h=b.rng.uniform(4,8)
             if paved:
                 profile(b.emit,ring,o,[(.94,.5,0),(.63,.95,17),(.49,h,0),(.86,h+.95,2),
                    (.86,h+1.2,14),(.49,h+1.5,0),(.07,h+3.5,3)],14)
             else:
-                profile(b.emit,ring,o,[(.37,.3,8),(.24,h,23),(1.62,h-.85,11),
-                    (1.21,h+.74,7),(.92,h+1.1,11),(.18,h+2,7)],7)
+                palm(b,o,ring,h)
             break
 
 def banks(b):
@@ -140,3 +139,21 @@ def banks(b):
             strip(b.emit,prev,row,({8:17,9:0,7:16}[t] if indoor else t))
             prev=row
         fan(b.emit,prev,up(o,height*.55),16 if indoor else 7)
+
+def palm(b,o,base,h):
+    """Fan leaves alternate long tips and deep notches on a welded crown."""
+    x,y,_=o
+    prev=base
+    for radius,height in ((.94,.45),(.44,h*.62),(.54,h-.5),(.85,h)):
+        row=circle((x,y,height),radius,len(base))
+        strip(b.emit,prev,row,23)
+        prev=row
+    for scale,dh in ((.68,.45),(1,-.65),(.95,-.29),(.59,1.08),(.21,1.53)):
+        row=[]
+        for j in range(len(base)):
+            a=2*pi*j/len(base)
+            r=scale*(3.96 if j%2 else 1.43)
+            row.append((x+r*cos(a),y+r*sin(a),h+dh+(.35 if j%2==0 else .15*cos(3*a))))
+        strip(b.emit,prev,row,11)
+        prev=row
+    fan(b.emit,prev,(x,y,h+2.1),7)

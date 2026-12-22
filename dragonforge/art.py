@@ -143,10 +143,28 @@ def paint(p,seed):
     put(12,light(w,.84+.095*wave+.43*(wave>1.52)))
     put(13,light(w,.91+.12*sin(x*7+3*sin(y))+.18*sin(x*3+y)))
     put(19,light(w,.94+.1*wave+.54*(wave>1)))
+    # Painted shop glass, latticed hotel shutters and glazed copper panels.
+    if p in (0,4,7,11,12):
+        shine=(x-y*.52)%64
+        pane=light(d*.51+t*.57,.64+.45*y/64+.23*(shine<6)+.11*(shine<14))
+        frame=(x<4)|(x>59)|(y<5)|(y>58)|(abs(x-32)<2)|(abs(y-45)<2)
+        if p==4:frame|=((y%8<2)&(y<42))
+        if p==12:frame|=(abs(np.hypot(x-32,y-32)-21)<2)
+        put(21,mix(frame,light(gold,.67+.28*sin(2*x+y)),pane))
+    # Individual scalloped shingles with raised leading edges.
+    for i,base in ((3,t),(4,r)):
+        course=y//16
+        dx=(x+8*course)%16-7.5
+        dy=y%16
+        lip=2+dx*dx*.064
+        shade=.73+.21*dy/16+.06*sin(4*x+y)
+        shade+=.17*(abs(dy-lip)<1)-.24*(abs(dy-lip-1.6)<.85)-.18*((abs(dx)>7)&(dy>5))
+        put(i,light(base,shade))
     return tiles
 
 # Three whole repeats inside each padded slot allow faces to cross a repeat
 # without sampling the neighbouring material or requiring shader UV wrapping.
+trim={2,17}
 repeat={0,3,4,5,7,8,9,10,12,13,16,19,23}
 
 def material(cfg):
@@ -156,8 +174,14 @@ def material(cfg):
     unit=n//288
     side=72*unit
     for i,tile in enumerate(pic):
-        ids=np.arange(64*unit)*(3 if i in repeat else 1)//unit%64
-        block=np.pad(tile[ids[:,None],ids],((4*unit,4*unit),(4*unit,4*unit),(0,0)),mode='edge')
+        # Identical integer-sized copies keep the phase exact at every resolution.
+        single=np.arange(64*unit)//unit
+        period=64*unit//3
+        triple=np.tile(np.arange(period)*64//period,3)
+        xs=triple if i in repeat or i in trim else single
+        ys=triple if i in repeat else single
+        pad=4*unit
+        block=np.pad(tile[ys[:,None],xs],((pad,side-pad-len(ys)),(pad,side-pad-len(xs)),(0,0)),mode='edge')
         x0,y0=i%4*side,i//4*side
         pix[y0:y0+side,x0:x0+side,:3]=block
     im=bpy.data.images.new('DragonForge • '+cfg.preset,n,2*n)

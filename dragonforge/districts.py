@@ -1,4 +1,5 @@
 """Exterior cliffs, atria and branches share the same door section."""
+from .mapping import chain,course
 from math import sin,cos,pi
 from .perimeter import up,between,strip,fan,profile,circle,bridge
 
@@ -24,6 +25,7 @@ def shell(b,i,rim,o,gates,kind):
     inner,edge=refine(rim),refine(outer)
     spans=[(j,s) for j in range(count) for s in (range(4) if j in gates else (0,))]
     N=len(inner)
+    chart=chain(inner,8)
     heights=[(7+2.2*sin(j*1.47+phase)+rng.random()*2 if rough else
               7.6 if closed else 6+1.25*cos(j*.92+phase)) for j in range(count)]
     for j in gates:heights[j]=heights[(j+1)%count]=7.8 if not closed else 7.6
@@ -45,7 +47,9 @@ def shell(b,i,rim,o,gates,kind):
         e,f=spring(C,s),spring(D,s+1)
         wall=9 if rough else 10 if kind in ('crypt','tomb') else 0
         def sides(l,r,L,U,t):
-            b.emit([l,L,U,r],t)
+            u,v=chart[n:n+2]
+            if l[:2]==edge[m][:2]:u,v=-v,-u
+            b.emit([l,L,U,r],t,[(u,l[2]/8),(u,L[2]/8),(v,U[2]/8),(v,r[2]/8)])
         if gate:
             b.emit([A,C,D,B],16)
             b.emit([a,d,f,e],17)
@@ -95,6 +99,8 @@ def roof(b,o,H,E,kind,i):
     # Two skins leave clear headroom for upper galleries even at the eaves.
     for side,base in enumerate((H,E)):
         prev=base
+        chart=chain(base,8)
+        height=0
         for j in range(1,9):
             r=1-j/9
             h=(7.6 if i else 26)+(9 if i else 19)*sin(j*pi/18)+side*2
@@ -105,7 +111,7 @@ def roof(b,o,H,E,kind,i):
                 ring.append((x,y,o[2]+h+relief))
             t=9 if kind=='cave' else (3 if side else 10)
             if j in (2,7) and kind!='cave':t=17
-            strip(b.emit,prev,ring,t,not side)
+            height=course(b,prev,ring,t,not side,height,chart)
             prev=ring
         fan(b.emit,prev,up(o,h+.4),20,not side)
 
@@ -124,6 +130,17 @@ def branch(b,i):
     length=32+r*1.12+b.rng.uniform(0,9)
     o=(x+length*cos(a),y+length*sin(a),dz)
     rim=circle(o,r,24,a+pi-pi/24)
+    # Shape the distal end independently while keeping the entrance and
+    # side passage perpendicular to their bridge axes.
+    shape=b.c.index%4
+    for j,p in enumerate(rim):
+        if j in (0,1,6,7,18,19):continue
+        angle=(j-.5)*pi/12
+        u,v=cos(angle),sin(angle)
+        factor=(1/max(.79,abs(u),abs(v)) if shape==0 else
+                1+.13*sin(3*angle+b.plan[5]) if shape==1 else
+                1+.32*max(0,-u) if shape==2 else 1+.12*cos(4*angle))
+        rim[j]=between(o,p,factor)
     gates={0:0}
     if i==1:gates[6 if b.c.seed%2 else 18]=99
     inner=shell(b,i,rim,o,gates,kind)
@@ -143,7 +160,16 @@ def branch(b,i):
     cuts=gallery(b,outer,middle,b.plan[5])
     for j in range(len(inner)):
         if j not in cuts:b.emit([outer[j-1],outer[j],middle[j],middle[j-1]],16)
-    if kind in ('dock','grotto'):
+    if kind=='spire':
+        profile(b.emit,middle,o,[(.7,0,16),(.57,1,0),(.52,1.3,17),(.33,1.5,14),
+            (.21,10,0),(.02,13,14)],14)
+    elif kind=='garden':
+        profile(b.emit,middle,o,[(.83,0,7),(.75,1,0),(.62,1.2,17),(.2,1.2,12),
+            (.15,4,13),(.35,4.4,3),(.11,4.6,12)],14)
+    elif kind=='bazaar':
+        profile(b.emit,middle,o,[(.7,0,16),(.6,.65,0),(.3,.65,16),(.19,5,23),
+            (.73,5.6,6),(.13,7.6,4)],14)
+    elif kind in ('dock','grotto'):
         profile(b.emit,middle,o,[(.8,-.6,19),(.43,-.6,12),(.4,1.4,9)],8)
     else:
         profile(b.emit,middle,o,[(.66,0,16),(.6,.6,0),(.5,.9,17),(.4,2,0)],22)

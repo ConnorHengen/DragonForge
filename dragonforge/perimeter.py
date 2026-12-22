@@ -1,4 +1,5 @@
 """Shared contour operations. All rings wind CCW when seen from above."""
+from .mapping import course,chain
 from math import pi,sin,cos,hypot
 
 def between(a,b,t):
@@ -24,9 +25,11 @@ def fan(emit,a,o,t,reverse=False):
 
 def profile(emit,base,o,rows,cap):
     prev=base
+    chart=chain(base,8)
+    v=0
     for r,h,t in rows:
         ring=[up(between(o,p,r),h) for p in base]
-        strip(emit,prev,ring,t)
+        v=course(emit.__self__,prev,ring,t,False,v,chart)
         prev=ring
     fan(emit,prev,up(o,h),cap)
 
@@ -40,6 +43,7 @@ def bridge(b,a,d,style,rng,mode):
     bend=rng.uniform(-.125,.125)*length
     steps=max(6,round(length/(4-.44*b.c.geometry)))
     route=[]
+    length_uv=0
     hall=mode=='hall'
     cliff=mode=='pass'
     def arch(c):
@@ -76,6 +80,7 @@ def bridge(b,a,d,style,rng,mode):
             cross[4]=up(B,offset*(7+cos(12*t)))
         section=cross+[up(B,-12),up(A,-12)]
         if i:
+            end_uv=length_uv+hypot(A[0]-prev[0][0],A[1]-prev[0][1])/8
             covered=hall and 1<i<steps
             if hall and i==1:close(cross,False)
             if hall and i==steps:close(prev,True)
@@ -88,6 +93,11 @@ def bridge(b,a,d,style,rng,mode):
             for j,tile in enumerate(tiles):
                 if covered and j in (0,3):continue
                 k=(j+1)%7
-                b.emit([prev[j],section[j],section[k],prev[k]],tile)
+                uv=None
+                if j<4:
+                    offset_u=j/5
+                    uv=[(offset_u,length_uv),(offset_u,end_uv),(offset_u+.2,end_uv),(offset_u+.2,length_uv)]
+                b.emit([prev[j],section[j],section[k],prev[k]],tile,uv)
+            length_uv=end_uv
         prev=section
     b.routes.append(route)

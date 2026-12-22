@@ -1,4 +1,5 @@
 """Place-specific silhouettes, drawn from holes in the terrain."""
+from .mapping import chain
 from math import sin,cos,pi,hypot
 from .perimeter import profile,fan,circle,strip,between,up
 from .landscape import contains
@@ -49,11 +50,15 @@ def tower(b,x,y,w,h,kind):
 def cascade(b,x,y,w,h):
     o,r=footprint(b,x,y,w,w*.82)
     prev=r
+    chart=chain(r,8)
     for scale,z in ((.96,1),(.86,h*.48),(.61,h*.5),(.47,h),(.35,h+.8)):
         new=[up(between(o,p,scale),z) for p in r]
         for j in range(16):
             stream=11<=j<=14
-            b.emit([prev[j-1],prev[j],new[j],new[j-1]],(13 if z in (h,h*.48) else 19) if stream else 9)
+            u,v=(chart[j-1],chart[j]) if j else (chart[-2],chart[-1])
+            low=prev[j][2]/8
+            b.emit([prev[j-1],prev[j],new[j],new[j-1]],(13 if z in (h,h*.48) else 19) if stream else 9,
+                   [(u,low),(v,low),(v,z/8),(u,z/8)])
         prev=new
     fan(b.emit,prev,up(o,h+.8),12)
 
@@ -72,7 +77,7 @@ def landmarks(b):
     i=b.c.index
     if i==0:
         fountain(b,-19,3)
-        for y in (-23,19):
+        for y in (-13,19):
             for x in (-11,11):tower(b,x,y,2.5,11,'needle')
     elif i==1:toad(b)
     elif i==2:

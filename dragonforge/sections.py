@@ -1,4 +1,5 @@
 """Build adjoining vaulted rooms directly on the shared terrain boundary."""
+from .architecture import crown,frontage,facade
 from math import pi,sin,cos,hypot,atan2
 from .perimeter import between,up,strip,fan,profile,circle
 
@@ -36,22 +37,15 @@ def room(b,pt,kind):
             def wall(P,Q,p,q,h,ext):
                 stone=10 if kind in 'CT' else 0
                 if not gate:
-                    if ext and abs(l+r)==11:
-                        b.emit([P,p,q,Q],10)
+                    if ext and abs(l+r) in (11,17):
+                        facade(b,[P,p,q,Q],dx,dy,abs(l+r),stone)
                     else:b.emit([P,p,q,Q],stone)
-                for u,v,t in ((up(p,.55),up(q,.55),14 if gate else stone),
-                              (up(P,h-1),up(Q,h-1),21 if abs(l+r)==17 and kind in 'HGL' else stone),
-                              (up(P,h),up(Q,h),2 if ext else 17)):
-                    if ext and abs(l+r)==11 and t==stone and abs(u[2]-p[2])>1:
-                        # Buttress is folded directly out of the facade panel.
-                        base=[p,u,v,q]
-                        mid=between(p,v,.5)
-                        raised=[between(mid,w,.88) for w in base]
-                        raised=[(a+dx*1.25,d+dy*1.25,z) for a,d,z in raised]
-                        strip(b.emit,base,raised,17)
-                        b.emit(raised,3)
-                    else:b.emit([p,u,v,q],t)
-                    p,q=u,v
+                if ext:
+                    frontage(b,point,l,r,gate,stone,b.c.index)
+                    return
+                b.emit([p,up(p,.55),up(q,.55),q],14 if gate else stone)
+                b.emit([up(p,.55),up(P,h-1),up(Q,h-1),up(q,.55)],stone)
+                b.emit([up(P,h-1),up(P,h),up(Q,h),up(Q,h-1)],17)
             wall(A,B,a,d,8,False)
             if not shared:wall(D,C,f,e,10,True)
     # Recessed ceilings and the outer roof use the same architectural axes.
@@ -62,7 +56,7 @@ def room(b,pt,kind):
     outer=[between(o,p,.89) for p in floor]
     inner=[between(o,p,.56) for p in floor]
     strip(b.emit,floor,outer,16)
-    cuts=gallery(b,outer,inner,b.plan[5]) if kind in 'DLSB' else set()
+    cuts=gallery(b,outer,inner,b.plan[5],kind not in "LK") if kind in 'DLSB' or b.c.index in (0,4,7,10,13) else set()
     for j in range(len(inner)):
         if j not in cuts:b.emit([outer[j-1],outer[j],inner[j],inner[j-1]],16)
     if kind=="L":
@@ -74,31 +68,7 @@ def room(b,pt,kind):
         profile(b.emit,inner,o,[(.6,0,16),(.63,2,0),(.48,3,17),(.4,2,10)],14)
     else:fan(b.emit,inner,o,16)
 
-def crown(b,base,o,kind):
-    prev=base
-    tall={'B':15,'S':10,'K':6,'P':5,'L':4,'D':2,'T':4}.get(kind,0)
-    round_top=kind in 'DBSK'
-    def layer(r,h,t,rounded=False):
-        nonlocal prev
-        ring=[up(between(o,p,r/hypot(p[0]-o[0],p[1]-o[1]) if rounded else r/10),h) for p in base]
-        strip(b.emit,prev,ring,t)
-        prev=ring
-    layer(9.5,.5,17)
-    layer(8.7,1,0,round_top)
-    if tall:
-        layer(8.1,tall+1,3 if kind=='B' else 0,round_top)
-        layer(8.6,tall+1.6,2,round_top)
-    if round_top:
-        for i in range(1,5+b.c.arch):
-            a=i*pi/(2*(5+b.c.arch))
-            layer(8.6*cos(a),1.6+tall+8.6*sin(a),3 if kind in 'DS' else 4,True)
-        fan(b.emit,prev,up(o,tall+10.2),14)
-    else:
-        layer(5,tall+3,4 if kind in 'HGL' else 9)
-        layer(4.9,tall+3.6,17)
-        fan(b.emit,prev,up(o,tall+(11 if kind in 'PL' else 3.6)),4 if kind in 'PL' else 16)
-
-def gallery(b,outer,inner,phase):
+def gallery(b,outer,inner,phase,crossing=False):
     """Two floor cuts anchor a curved ramp with a clear lower passage."""
     count=len(outer)
     start=int(phase*count/(2*pi))
@@ -110,6 +80,9 @@ def gallery(b,outer,inner,phase):
                      outer[k%count][1]-outer[(k-1)%count][1])
     start=max(((start+j)%count for j in range(count)),
               key=lambda k: min(clearance(k+d) for d in (1,2,3,run-2,run-1,run)))
+    if crossing:
+        start,run=6,37
+    rails={}
     cuts={(start+1)%count,(start+run)%count}
     path=[]
     distances=[0]
@@ -120,17 +93,31 @@ def gallery(b,outer,inner,phase):
         j=(start+i)%count
         a,c=outer[j],inner[j]
         height=.18+min(4.05,.31*d,.31*(distances[-1]-d))
+        if crossing and (13<=j<=17 or 33<=j<=37):height=4.05
         low=0 if i in (0,1,run-1,run) else height-.36
         section=[up(a,height),up(c,height),up(c,low),up(a,low)]
+        rails[j]=section[1:3]
         path.append(up(between(a,c,.5),height+1.7))
         if i:
             for k,t in enumerate([16,17,10,2]):
+                if crossing and k==1 and (13<j<=17 or 33<j<=37):continue
                 if k==2 and i in (1,run):continue
                 q=(k+1)%4
                 b.emit([prev[k],section[k],section[q],prev[q]],t)
         if i==0:b.emit(section,14)
         if i==run:b.emit(section[::-1],14)
         prev=section
+    if crossing:
+        for j in range(13,18):
+            A,B=rails[j],rails[50-j]
+            if j>13:
+                b.emit([oldA[0],A[0],B[0],oldB[0]],5 if b.c.index in (7,10) else 16)
+                b.emit([oldB[1],B[1],A[1],oldA[1]],10)
+            end=[A[0],B[0],B[1],A[1]]
+            if j==13:b.emit(end,17)
+            if j==17:b.emit(end[::-1],17)
+            oldA,oldB=A,B
+        b.routes.append([up(rails[j][0],1.7) for j in (15,35)])
     b.routes.append(path)
     return cuts
 

@@ -70,6 +70,12 @@ def design(c):
         free=[i for i in range(4) if all(a[0]!=i for a in arms)]
         if free:arms.append((rng.choice(free),'vault',-5,'hall'))
         route=route[::-1]
+    if c.seed%3==0:
+        # A different wing conceals the final descent.
+        arms=arms[1:]+arms[:1]
+    if c.seed%5==1:
+        arms=[(a,k,dz,'pass' if mode=='bridge' else 'bridge' if mode=='pass' else mode)
+              for a,k,dz,mode in arms]
     return form,arms,radii,route
 
 def draw(c):

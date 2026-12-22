@@ -2,8 +2,8 @@
 from random import Random
 import bpy,bmesh
 from mathutils import Vector
-from .art import material,repeat
-from math import floor
+from .art import material,repeat,trim
+from .mapping import pack
 from .layouts import draw,names,design
 from .sections import room
 from .landscape import ground,garden,grove,banks
@@ -23,12 +23,14 @@ class Builder:
         self.plan=draw(c)
         self.design=design(c)
         self.ports={}
+        self.charts={}
         self.routes=[]
         self.bounds=[]
         self.holes=[]
         self.rng=Random(c.seed*17+c.index)
 
-    def emit(self,points,t):
+    def emit(self,points,t,uv=None):
+        if uv is not None:self.charts[tuple(points)]=uv
         self.faces.append((tuple(points),t))
 
     def position(self,v):
@@ -74,6 +76,10 @@ class Builder:
                 shade=.65
             if tree.ray_cast(pt+sky*(.045*scale),sky,6*scale)[0] is not None:
                 shade*=.82
+            # Contact shade from short diagonal rays catches arch reveals and eaves.
+            for ray in (Vector((.76,.1,.64)),Vector((-.76,-.1,.64))):
+                hit=tree.ray_cast(pt+ray*(.04*scale),ray,2.8*scale)[0]
+                if hit is not None:shade*=.86
             self.shadow[v]=shade
 
     def attributes(self,group):
@@ -83,37 +89,19 @@ class Builder:
             a,b,c=pts[:3]
             normal=(b-a).cross(c-a).normalized()
             sun=max(0,normal.dot(Vector((-.48,-.57,.66))))
-            if t in repeat:
-                # Shared world-space projection keeps adjacent terrain triangles
-                # in phase. Vertical surfaces use height as their V coordinate.
-                axis=max(range(3),key=lambda i:abs(normal[i]))
-                def project(v):
-                    x,y,z=v
-                    if axis==2:return x,y
-                    if axis==0:return (y if normal.x>0 else -y),z
-                    return (-x if normal.y>0 else x),z
-                raw=[project(p) for p in poly]
-                size=8 if t in (0,3,4,10,16) else 10
-                coords=[]
-                for values in zip(*raw):
-                    low=min(values)
-                    span=max(values)-low
-                    period=max(size,span/1.96)
-                    start=floor(low/period)
-                    coords.append([.00001+.99998*(v/period-start)/3 for v in values])
-                coords=list(zip(*coords))
-            else:
-                coords=[(0,0),(1,0),(1,1),(0,1)]
-                if len(poly)==3:coords[2]=(.5,1)
-                elif abs(normal.z)<.6 and abs((b-a).z)>abs((pts[-1]-a).z):
-                    coords=[(1,0),(1,1),(0,1),(0,0)]
+            coords=pack(poly,t,normal,self.charts.get(poly))
+            unit=self.c.res//288
+            w=(64*unit//3)*3/unit if t in repeat or t in trim else 64
+            h=w if t in repeat else 64
             for (x,y,z),(u,v) in zip(poly,coords):
-                uv.extend(((72*(t%4)+4.001+63.998*u)/288,(72*(t//4)+4.001+63.998*v)/576))
+                uv.extend(((72*(t%4)+4.001+(w-.002)*u)/288,(72*(t//4)+4.001+(h-.002)*v)/576))
                 power=self.c.bright*max(.48,min(1,.8+.025*z))
                 if normal.z<-.5:power*=.72
                 if z<0:power*=.81
                 if self.c.index in (1,2):power*=.8
-                colors.extend((power*(.51+.68*sun),power*(.59+.49*sun),power*(.79+.23*sun),1))
+                warmth=.14 if t in (14,17,20,21) else 0
+                cool=.12 if t in (12,13,19) else 0
+                colors.extend((power*(.56+.64*sun+warmth),power*(.61+.49*sun+warmth*.5),power*(.82+.2*sun+cool),1))
         return uv,colors
 
     def mesh(self,group,label,finish,preview=None):
