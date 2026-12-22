@@ -4,70 +4,6 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 from .perimeter import up,between,strip,fan,profile,circle
 
-def ramparts(b):
-    rooms,entries,land,heights,coast,phase,flip=b.plan
-    prev=coast
-    rng=b.rng
-    raw=[rng.uniform(-1,1)*getattr(b.c,'distortion',10)/100 for _ in coast]
-    # Winding cliff walk climbs out of the meadow, then drops into a cove.
-    def elevation(i):
-        a=i*pi/32+phase
-        return max(0,cos(a*2)+.3)*(3+b.c.terrain)
-    for scale,h,t in [(1.045,.4,8),(1.07,1,9),(1.16,1,7),(1.19,1.3,9),(1.21,2,9),(1.25,2.1,8)]:
-        ring=[]
-        for i,(x,y,z) in enumerate(coast):
-            extra=(10+4*cos(i*.41+phase)+2*sin(i*.77)+2*raw[i]) if h>=2 else 0
-            ring.append((x*scale,y*scale,min(h,1)*elevation(i)+extra+(h-1)*1.4 if h>1 else h*elevation(i)))
-        for j in range(len(ring)):
-            base=[prev[j-1],ring[j-1],ring[j],prev[j]]
-            if h==2.1 and (j+int(phase*4))%(9-b.c.arch)==0:
-                center=between(between(*base[:2],.5),between(*base[2:],.5),.5)
-                height=6+3*sin(j*2+phase)
-                profile(b.emit,base,center,[(.78,1,0),(.72,height,0),(.9,height+.7,17),
-                    (.89,height+1,14),(.07,height+6,4)],14)
-            else:b.emit(base,t)
-        prev=ring
-    bottom=[(p[0],p[1],-12) for p in prev]
-    strip(b.emit,prev,bottom,9,True)
-    fan(b.emit,bottom,(0,0,-12),10,True)
-
-def site(b,k):
-    rooms,entries,land,heights,coast,phase,flip=b.plan
-    water=land in ('marsh','pool','quay','falls','reeds','garden')
-    if k==0:
-        # The foreground watercourse or ridge leaves a wide approach to the door.
-        x,y=flip*7,-37
-        rx,ry=23,9
-        if land=="garden":x,y,rx,ry=-4,-40,16,7
-    elif k in (1,2):
-        x,y=(45 if k==1 else -45)*flip,(-9 if k==1 else 9)
-        rx,ry=9,17
-    else:
-        x,y=-flip*26,-29
-        if land=="garden":x,y=-27,-25
-        rx,ry=5,6
-    o=(x,y,0)
-    ring=[]
-    for j in range(24):
-        a=j*pi/12
-        r=1+.1*sin(3*a+phase)+.06*cos(5*a+phase)*getattr(b.c,'distortion',10)/100
-        ring.append((x+rx*r*cos(a),y+ry*r*sin(a),0))
-    b.holes.append(ring)
-    if k==0 and water:
-        rows=[(.92,-.35,8),(.88,-1,19),(.46,-1,12)]
-        if land=='falls':rows.extend([(.35,6,13),(.29,6.4,19)])
-        profile(b.emit,ring,o,rows,12)
-    elif k==3 and land in ('sundial','peak','quay','kiln'):
-        profile(b.emit,ring,o,[(.92,.6,0),(.71,1,17),(.36,1,16),(.27,11,0),(.05,14,14)],14)
-    else:
-        # The two ends feather to grade to give the mesa a traversable approach.
-        prev=ring
-        for r,h,t in ((.88,.26,8),(.77,.86,9),(.73,1,8),(.42,1,7)):
-            row=[up(between(o,p,r),h*heights[k%3]*(.5+.5*cos(j*pi/12+phase+k))) for j,p in enumerate(ring)]
-            strip(b.emit,prev,row,t)
-            prev=row
-        fan(b.emit,prev,up(o,heights[k%3]*.5),7)
-
 def garden(b):
     # Alternating hedge openings on either side of the path.
     for i in range(5):
@@ -85,7 +21,7 @@ def contains(loop,x,y):
     return crossings%2
 
 def ground(b):
-    coast=b.plan[4]
+    coast=b.shore
     links=dict(b.bounds)
     while links:
         p=next(iter(links))
@@ -106,63 +42,62 @@ def ground(b):
         return contains(coast,x,y) and not any(contains(loop,x,y) for loop in b.holes)
     phase=b.plan[5]
     spacing=8-.8*b.c.geometry
-    for j in range(-16,17):
-        for i in range(-17,18):
+    for j in range(-21,22):
+        for i in range(-28,29):
             x=spacing*(i+.5*(j%2)+b.rng.uniform(-.16,.16))
             y=spacing*(j+b.rng.uniform(-.16,.16))
             if keep(x,y):
-                relief=min(1,max(0,(abs(x)-34)/10),max(0,(55-abs(x))/9))
+                relief=0
                 dist=min(hypot(x-a,y-d) for a,d,_ in pts[:boundary_count])
                 roll=min(1,dist/8)*(.95+b.c.terrain*.58)*sin(.095*x+phase)*cos(.13*y)
-                pts.append((x,y,roll+relief*(.7+.32*b.c.terrain)*sin(.14*y+phase)))
+                wet=b.c.index in (1,6,7,8,10,13)
+                below=-1.3 if wet else -2.6 if b.c.index in (3,9,12) else -.3
+                pts.append((x,y,min(1,dist/5)*(below+roll*.26)))
     verts,_,faces,ids,_,_=delaunay_2d_cdt([Vector(p[:2]) for p in pts],edges,[],0,.00001)
     assert all(ids),[tuple(v) for v,i in zip(verts,ids) if not i]
     resolved=[pts[group[0]] for group in ids]
     for face in faces:
         q=[resolved[i] for i in face]
+        # Float CDT can return zero-area slivers along subdivided thresholds.
+        a,d,e=q
+        if abs((d[0]-a[0])*(e[1]-a[1])-(d[1]-a[1])*(e[0]-a[0]))<1e-9:continue
         x,y=[sum(p[j] for p in q)/3 for j in (0,1)]
         if keep(x,y):
             tile=16 if b.plan[2] in ('plaza','kiln','yard','ruin') else 7
-            if abs(x)<5 and -24<y<9:tile=16
+            if b.c.index in (1,6,7,8,10,13):
+                if b.c.index==7:wet=y<0
+                elif b.c.index==8:wet=abs(x)<30 and y<0
+                elif b.c.index==13:wet=abs(y+12+6*sin(x*.06))<10
+                elif b.c.index==10:wet=abs(sin(x*.09+y*.04))<.58
+                else:wet=abs(x-14*sin(y*.09))<18
+                if wet:tile=12
+            if b.c.index in (2,11):tile=10
+            if b.c.index==0:tile=16
             b.emit(q,tile)
 
-def terraces(b):
-    """A broken procession of elevated landings along the lower cliff."""
-    land=b.plan[2]
-    phase=b.plan[5]
-    rng=b.rng
-    paved=land in ('kiln','ruin','plaza','sundial','yard','quay')
-    for j in range(11):
-        a=pi+.18+j*.271
-        p=b.plan[4][round(a*32/pi)%64]
-        scale=.83 if j not in (4,5,6) else .87
-        x,y=p[0]*scale,p[1]*scale
-        if abs(x)<50 and y>-52:continue
-        if abs(x)<56 and abs(y)<28:continue
-        if b.c.index==4 and x<46 and x>12 and y>-54:continue
-        if j in (2,8) and rng.random()<.45:continue
-        o=(x,y,0)
-        radius=5.2 if paved else 5.9
-        if any(contains(r,x,y) or min(hypot(x-u,y-v) for u,v,_ in r)<radius+2 for r in b.holes):continue
-        if not contains(b.plan[4],x,y) or min(hypot(x-u,y-v) for u,v,_ in b.plan[4])<radius+2:continue
-        ring=circle(o,radius,10 if paved else 13,phase)
-        b.holes.append(ring)
-        h=1.4+(1+sin(phase+j*.8))*(1.4+.37*b.c.terrain)
-        stone=0 if paved else 9
-        profile(b.emit,ring,o,[(.8,.7,stone),(.77,h,stone),(.88,h+.44,17 if paved else 8),
-                                 (.85,h+.76,0 if paved else 7)],16 if paved else 7)
+def distance(loop,x,y):
+    best=1e6
+    for i,(a,d,_) in enumerate(loop):
+        u,v,_=loop[i-1]
+        dx,dy=u-a,v-d
+        t=max(0,min(1,((x-a)*dx+(y-d)*dy)/max(.00001,dx*dx+dy*dy)))
+        best=min(best,hypot(x-a-dx*t,y-d-dy*t))
+    return best
 
 def grove(b):
     land=b.plan[2]
     paved=land in ('plaza','ruin','kiln','sundial','yard')
     for i in range(4+b.c.decor*3):
+        if b.c.index in (0,2,7,8,11):continue
         for _ in range(70):
             x=b.rng.uniform(-58,58)
             y=b.rng.uniform(-50,49)
-            if not contains(b.plan[4],x,y) or min(hypot(x-u,y-v) for u,v,_ in b.plan[4])<6:continue
+            if not contains(b.plan[4],x,y) or distance(b.shore,x,y)<6:continue
+            if min(hypot(x-u,y-v) for u,v in b.design[3])<19:continue
+            if b.c.index in (1,6,10,13) and abs(x)<31:continue
             if abs(x)<10 or (abs(x)<35 and y>-10):continue
             if hypot(x,y)>58:continue
-            if any(contains(r,x,y) or min(hypot(x-u,y-v) for u,v,_ in r)<6 for r in b.holes):continue
+            if any(contains(r,x,y) or distance(r,x,y)<6 for r in b.holes):continue
             if any(abs(x-u)<15 and abs(y-v)<15 for u,v in b.plan[0]):continue
             if b.c.index==4 and 12<x<40 and y<-18:continue
             o=(x,y,0)
@@ -176,3 +111,32 @@ def grove(b):
                 profile(b.emit,ring,o,[(.37,.3,8),(.24,h,23),(1.62,h-.85,11),
                     (1.21,h+.74,7),(.92,h+1.1,11),(.18,h+2,7)],7)
             break
+
+def banks(b):
+    """Fit sloping shelves in clear space beside the main and lower routes."""
+    from .traversal import lane_distance
+    indoor=b.c.index in (0,2,8,11)
+    for j in range(18):
+        a=pi*j/9+b.plan[5]
+        x,y,_=b.shore[int(a*len(b.shore)/(2*pi))%len(b.shore)]
+        x*=.77
+        y*=.77
+        if min(abs(x),abs(y))<9:continue
+        if any(contains(loop,x,y) for loop in b.holes):continue
+        limit=min(distance(b.shore,x,y)-2,lane_distance(b,x,y)-5,
+                  min(distance(r,x,y) for r in b.holes)-2,
+                  min(hypot(max(abs(x-u)-10,0),max(abs(y-v)-10,0)) for u,v in b.plan[0])-5)
+        radius=min(13,limit)
+        if radius<5:continue
+        ring=[(x+radius*(.65*cos(t)*cos(a)-sin(t)*sin(a)),
+               y+radius*(.65*cos(t)*sin(a)+sin(t)*cos(a)),0)
+              for t in (i*pi/8 for i in range(16))]
+        b.holes.append(ring)
+        height=min(8,radius*.61)
+        o=(x,y,0)
+        prev=ring
+        for scale,h,t in ((.89,.17,8),(.77,.88,9),(.81,1,8),(.48,1,7)):
+            row=[up(between(o,p,scale),h*height*(.55+.45*sin(k*pi/8))) for k,p in enumerate(ring)]
+            strip(b.emit,prev,row,({8:17,9:0,7:16}[t] if indoor else t))
+            prev=row
+        fan(b.emit,prev,up(o,height*.55),16 if indoor else 7)

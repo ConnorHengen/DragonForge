@@ -4,11 +4,14 @@ import bpy,bmesh
 from mathutils import Vector
 from .art import material,repeat
 from math import floor
-from .layouts import draw,names
+from .layouts import draw,names,design
 from .sections import room
-from .landscape import site,ramparts,ground,garden,terraces,grove
+from .landscape import ground,garden,grove,banks
+from .districts import main,branch
+from .traversal import highroad
+from .landmarks import landmarks
 
-stages=['Cliff walk','Forecourt','East bank','West bank','Outcrop']+[f'Wing {k+1}' for k in range(5)]+['Garden','Terrain',
+stages=['Main area','Upper route','First passage','Side courts','Remote wings']+[f'Wing {k+1}' for k in range(5)]+['Garden','Terrain',
         'Painting atlas','Mapping','Illumination','Assembly']
 
 class Builder:
@@ -18,6 +21,8 @@ class Builder:
         self.faces=[];self.groups=[];self.layers=[]
         self.mat=None
         self.plan=draw(c)
+        self.design=design(c)
+        self.ports={}
         self.routes=[]
         self.bounds=[]
         self.holes=[]
@@ -32,13 +37,16 @@ class Builder:
     def stage(self,k):
         first=len(self.faces)
         rooms=self.plan[0]
-        if k==0:ramparts(self)
-        elif k<5:site(self,k-1)
+        if k==0:main(self)
+        elif k==1:highroad(self)
+        elif k<5:
+            for j in range(k-1,len(self.design[1])+1,3):branch(self,j)
         elif k<10:
             for pt in list(rooms)[k-5::5]:room(self,pt,rooms[pt])
         elif k==10:
+            landmarks(self)
             if self.c.index==4:garden(self)
-            terraces(self)
+            banks(self)
             grove(self)
         else:ground(self)
         group=self.faces[first:]

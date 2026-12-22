@@ -3,10 +3,10 @@ from bpy.props import IntProperty,FloatProperty,EnumProperty,PointerProperty
 from types import SimpleNamespace
 from mathutils import Vector
 from importlib import reload
-from . import perimeter,layouts,art,sections,landscape,build
+from . import perimeter,layouts,art,sections,landscape,districts,traversal,landmarks,build
 
 # Blender can keep previous package submodules in memory across ZIP upgrades.
-for component in (perimeter,layouts,art,sections,landscape,build):
+for component in (perimeter,layouts,art,sections,landscape,districts,traversal,landmarks,build):
     reload(component)
 from .build import Builder,names,stages
 
@@ -26,7 +26,7 @@ def show_atlas(space,scale):
     view.view_perspective='PERSP'
     view.view_rotation=Vector((-34,79,-54)).to_track_quat('-Z','Y')
     view.view_location=(0,0,8*scale)
-    view.view_distance=192*scale
+    view.view_distance=255*scale
 
 
 class DFSettings(bpy.types.PropertyGroup):
@@ -40,6 +40,8 @@ class DFSettings(bpy.types.PropertyGroup):
     interior:IntProperty(name='Interior detail',default=2,min=1,max=3)
     terrain:IntProperty(name='Terrain',default=2,min=1,max=4)
     distortion:FloatProperty(name='Distortion',subtype='PERCENTAGE',min=0,max=100,default=10,description='Local rock and shoreline irregularity. Architecture stays fixed')
+    jump:FloatProperty(name="Jump range",default=3.5,min=2,max=6,description="Assumed horizontal jump in unscaled level units")
+    grade:FloatProperty(name="Ramp grade limit",default=.28,min=.14,max=.4)
     decor:IntProperty(name='Vegetation and props',default=2,min=1,max=4)
     resolution:EnumProperty(name='Atlas',items=[(str(i),f'{i} × {2*i}','') for i in (288,576,864,1152)],default='864')
     bright:FloatProperty(name='Vertex illumination',default=1.15,min=.2,max=2)
@@ -98,7 +100,7 @@ class DFGenerate(bpy.types.Operator):
                 ob.select_set(True)
             c.view_layer.objects.active=self.build.results[0]
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.8.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.9.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -117,7 +119,7 @@ class DFControl(bpy.types.Operator):
         return {'FINISHED'}
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.8.0'
+    bl_label='DragonForge 0.9.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'

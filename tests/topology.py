@@ -14,6 +14,22 @@ def route_checks(tree,builder):
     def clear(a,b):
         u,v=(Vector(builder.position(pt)) for pt in (a,b))
         assert tree.ray_cast(u,v-u,(v-u).length)[0] is None,(a,b)
+    from math import hypot
+    assert len(builder.ports)==2*(len(builder.design[1])+1)
+    assert builder.jumps and max(builder.slopes)<=getattr(builder.c,'grade',.28)
+    for a,b in builder.jumps:
+        assert hypot(a[0]-b[0],a[1]-b[1])<=getattr(builder.c,'jump',3.5)
+        assert abs(a[2]-b[2])<1.5
+        for i in range(8):
+            def arc(j):
+                t=j/8
+                return tuple(u+(v-u)*t+(1.6+5*t*(1-t) if k==2 else 0) for k,(u,v) in enumerate(zip(a,b)))
+            clear(arc(i),arc(i+1))
+    for x,y,z in builder.landings:
+        for dx,dy in ((-1,-1),(-1,1),(1,-1),(1,1)):
+            p=Vector(builder.position((x+dx,y+dy,z+2.3)))
+            hit=tree.ray_cast(p,Vector((0,0,-1)),2.4*builder.c.scale)[0]
+            assert hit and abs(hit.z-z*builder.c.scale)<.01
     for route in builder.routes:
         for a,b in zip(route,route[1:]):clear(a,b)
 

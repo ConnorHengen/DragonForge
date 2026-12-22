@@ -30,3 +30,64 @@ def profile(emit,base,o,rows,cap):
         prev=ring
     fan(emit,prev,up(o,h),cap)
 
+def bridge(b,a,d,style,rng,mode):
+    """Sweep a deck between exact wall thresholds, with a shallow camber."""
+    l,r=a
+    v,u=d
+    x,y,z=between(l,r,.5)
+    X,Y,Z=between(u,v,.5)
+    length=hypot(X-x,Y-y)
+    bend=rng.uniform(-.125,.125)*length
+    steps=max(6,round(length/(4-.44*b.c.geometry)))
+    route=[]
+    hall=mode=='hall'
+    cliff=mode=='pass'
+    def arch(c):
+        return [c[0],up(c[0],5.6),up(c[2],7.4),up(c[4],5.6),c[4]], [
+            c[1],up(c[1],3.6),up(c[2],5.2),up(c[3],3.6),c[3]]
+    def close(c,reverse):
+        outer,inner=arch(c)
+        for j in range(4):
+            face=[inner[j],outer[j],outer[j+1],inner[j+1]]
+            b.emit(face[::-1] if reverse else face,2)
+    for i in range(steps+1):
+        t=i/steps
+        offset=sin(pi*t)**2 if 0<i<steps else 0
+        def sweep(p,q):
+            if i==0:return p
+            if i==steps:return q
+            h,k,w=between(p,q,t)
+            return (h-(Y-y)*bend*offset/length,k+(X-x)*bend*offset/length,w+offset*1.15)
+        A,B=sweep(l,u),sweep(r,v)
+        if offset:
+            # Widen normal to the route, keeping the side slopes outside the lane.
+            gain=(4.8 if cliff else 2.3 if hall else .65)*offset
+            dx,dy=-(Y-y)*gain/length,(X-x)*gain/length
+            A=(A[0]-dx,A[1]-dy,A[2])
+            B=(B[0]+dx,B[1]+dy,B[2])
+        route.append(up(between(A,B,.5),1.7))
+        cross=[between(A,B,j/4) for j in range(5)]
+        if i==steps:cross=[between(v,u,j/4) for j in range(4,-1,-1)]
+        # Raised border stones taper into flush thresholds.
+        cross[1]=up(cross[1],-.09*offset)
+        cross[3]=up(cross[3],-.09*offset)
+        if cliff:
+            cross[0]=up(A,offset*(6+sin(8*t)))
+            cross[4]=up(B,offset*(7+cos(12*t)))
+        section=cross+[up(B,-12),up(A,-12)]
+        if i:
+            covered=hall and 1<i<steps
+            if hall and i==1:close(cross,False)
+            if hall and i==steps:close(prev,True)
+            if covered:
+                for side,(old,new) in enumerate(zip(arch(prev),arch(cross))):
+                    for j in range(4):
+                        q=[old[j],new[j],new[j+1],old[j+1]]
+                        b.emit(q[::-1] if side else q,0 if j in (0,3) else 10 if side else 4)
+            tiles=[9,7,7,9,9,10,9] if cliff else [17,style,style,17,0,10,0]
+            for j,tile in enumerate(tiles):
+                if covered and j in (0,3):continue
+                k=(j+1)%7
+                b.emit([prev[j],section[j],section[k],prev[k]],tile)
+        prev=section
+    b.routes.append(route)
