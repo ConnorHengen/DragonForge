@@ -53,3 +53,38 @@ sites = [
       [[(-19,-2),(19,-2)],[(-12,-2),(-12,-18)],[(0,3),(0,-12)],[(12,-2),(12,-15)]],
       [(-4,2,11,4),(3,6,14,8)],
       [(-12,-18,'beacon'),(12,-15,'spire'),(0,-12,'lotus'),(-18,-2,'tree'),(18,-2,'tree')],3,4)]
+
+# West and east gallery entrances, then the outline of the central skylight.
+# A pair of abutments on one bank makes a return loop through the high caves.
+upper_routes=[
+ ((4,16),(4,16),(-4,4,6,14)),     # four shopping streets
+ ((4,16),(),(-2,3,8,12)),         # western grotto
+ ((),(4,16),(-1,1,8,11)),         # east catacombs
+ ((16,),(4,16),(-4,2,7,14)),      # aqueduct and overlook
+ ((4,16),(16,),(-4,4,6,15)),      # garden walk
+ ((4,),(16,),(-2,2,6,13)),        # cross-yard loading platforms
+ ((),(4,16),(-3,4,7,15)),         # falls terrace
+ ((4,16),(4,),(-4,3,7,12))]       # quay and customs house
+
+# Inlaid floor sockets. Each object grows from the surrounding surface.
+furnishings=[
+ [(-2,6,'urn'),(1,6,'urn'),(-2,12,'counter'),(1,12,'counter')],
+ [(-2,8,'reed'),(2,11,'reed'),(-2,14,'reed')],
+ [(-3,6,'urn'),(2,6,'urn'),(-3,12,'seal'),(2,12,'seal')],
+ [(-2,8,'seal'),(1,12,'urn')],
+ [(-3,7,'reed'),(2,7,'reed'),(0,10,'urn'),(-3,13,'reed'),(2,13,'reed')],
+ [(-2,7,'urn'),(-2,8,'urn'),(2,10,'counter'),(2,11,'counter')],
+ [(-2,9,'reed'),(-2,11,'reed'),(2,13,'reed')],
+ [(-2,6,'counter'),(-2,7,'counter'),(2,12,'urn')]]
+
+# Skyline landmarks on the high walk, keyed to facade bay numbers.
+# Each crown takes four adjacent coping stones out of the roof plan.
+skyline=[
+ ((-17,-6,3,14),(-8,8),(-15,-2,11),(-12,9)),
+ ((-21,13),(-17,-3,7),(-10,8),(-15,0,14)),
+ ((-13,-2,9),(-19,-2,15),(-16,-2,12),(-19,-2,15)),
+ ((-10,),(-22,-4,13),(-14,10),(-8,16)),
+ ((-14,10),(-18,-7,4,14),(-19,-2,15),(-18,-8,3,14)),
+ ((-15,11),(-16,-7,2,11),(-12,7),(-16,2)),
+ ((-17,0,17),(-22,-2,12),(-16,-2,14),(-17,1,13)),
+ ((-21,17),(-16,6),(-16,-2,12),(-11,10))]

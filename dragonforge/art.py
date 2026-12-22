@@ -54,15 +54,48 @@ def paint(p,seed):
         x,y=y,x
     add(light(gold,.91+.21*sin(y)+.18*(y%16<3)))
     add(mix(abs(a-18)<3,gold,mix(a<14,r,light(d,1+.14*sin(x-y)))))
-    return np.vstack([np.hstack([np.pad(i,((4,4),(4,4),(0,0)),mode='edge') for i in tiles[j:j+4]]) for j in range(0,16,4)])
+    # Second atlas page. Inlaid pavers, mouldings, relief and shore foam.
+    gx,gy=x%32,y%32
+    inset=np.minimum.reduce((gx,gy,31-gx,31-gy))
+    add(light(.78*s+.22*d,.96+.045*sin(x+2*y)-.17*(inset==0)+.1*(inset==1)))
+    add(mix((y<5)|(y>58)|((y>12)&(y<15)),gold,
+            light(t,.66+.32*sin(2*y)+.14*(x%16==0))))
+    q=abs(x-31.5)
+    edge=np.maximum(q,abs(y-32)*.9)
+    halo=(x-32)**2+(y-40)**2
+    wing=(q+abs(y-29)*1.8<30)&(y>18)
+    add(mix((edge>27)|(abs(edge-24)<1),s,mix(halo<77,gold,
+            mix(wing,light(t,.82+.21*sin(x*8)),d))))
+    add(light(w,.83+.11*sin(2*x+y)+.35*(sin(3*y+4*sin(x))+sin(5*x-y)>1.1)))
+    # Sunbursts, recessed shop panels, scarab seals, palm bark.
+    ring=np.hypot(q,y-32)
+    angle=np.arctan2(y-32,x-32)
+    add(mix((ring<8)|(abs(ring-25)<2),gold,mix(ring<18+5*np.cos(8*angle),r,t)))
+    add(mix((q>28)|(y<4)|(y>59),gold,mix((q%9<2)|(y%13<2),t,
+            light(d,.72+.28*sin(y+2*x)))))
+    add(mix((ring<22)&(ring>19),gold,mix((q*q+(y-32)**2*.5<124)&(q>1),t,
+            mix((q<23)&(abs(y-28-.3*q)%7<2),gold,d))))
+    add(light([155,100,56],.9+.17*sin(6*y+abs(x-32)*1.5)+.08*sin(3*x)))
+    # One emblem per district, with individually drawn central silhouettes.
+    rose=ring<12+6*np.cos(angle*6)
+    reeds=(abs(q-8-4*sin(y))<2)&(y<48)
+    eye=(q+abs(y-32)*2<25)&(ring>7)
+    peaks=(y<47-abs(q-9)*2)&(y>15)
+    lily=(q<17)&(y>16+q*.65)&(y<46-abs(q-8))
+    sheaf=(q<4+9*(y>24))&(y<50)&(y>12)&((y+q)%8<6)
+    fan=(q<.65*(y-10))&(ring<23)&((q+y)%7<5)
+    sail=(y>15)&(y<51-q*1.5)&(q>1)
+    for mark in (rose,reeds,eye,peaks,lily,sheaf,fan,sail):
+        add(mix(mark|((edge>24)&(edge<27)),gold,mix(edge>28,d,light(r,.8+.17*sin(x)))))
+    return np.vstack([np.hstack([np.pad(i,((4,4),(4,4),(0,0)),mode='edge') for i in tiles[j:j+4]]) for j in range(0,32,4)])
     
 def material(cfg):
     n=cfg.res
     pic=paint(cfg.index,cfg.seed)
-    pix=np.ones((n,n,4),np.float32)
+    pix=np.ones((2*n,n,4),np.float32)
     ids=np.arange(n)*288//n
-    pix[:,:,:3]=pic[ids[:,None],ids]
-    im=bpy.data.images.new('DragonForge • '+cfg.preset,n,n)
+    pix[:,:,:3]=pic[(np.arange(2*n)*288//n)[:,None],ids]
+    im=bpy.data.images.new('DragonForge • '+cfg.preset,n,2*n)
     im.pixels.foreach_set(pix.ravel())
     im.pack()
     m=bpy.data.materials.new(im.name)
