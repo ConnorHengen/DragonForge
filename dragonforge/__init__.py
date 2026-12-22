@@ -9,7 +9,7 @@ import sys
 # before importing any new consumer, including during recovery from a failed load.
 def _load_modules():
     invalidate_caches()
-    for name in ('art', 'mapping', 'perimeter', 'layouts', 'architecture',
+    for name in ('art', 'mapping', 'perimeter', 'journey', 'layouts', 'architecture',
                  'sections', 'landscape', 'districts', 'traversal', 'landmarks', 'build'):
         qualified = f'{__package__}.{name}'
         cached = sys.modules.get(qualified)
@@ -54,6 +54,11 @@ class DFSettings(bpy.types.PropertyGroup):
     decor:IntProperty(name='Vegetation and props',default=2,min=1,max=4)
     resolution:EnumProperty(name='Atlas',items=[(str(i),f'{i} × {2*i}','') for i in (288,576,864,1152)],default='864')
     bright:FloatProperty(name='Vertex illumination',default=1.15,min=.2,max=2)
+    finish_view:EnumProperty(name='Final view',items=[
+        ('OVERVIEW','Overview','See the whole level'),
+        ('START','Arrival','Look up at the destination from the starting landing'),
+        ('RETURN','Overlook','Look back toward the start from the upper terrace')],
+        default='OVERVIEW')
     mode:EnumProperty(name='Output',items=[('ONE','Continuous level',''),('GRID','Spatial chunks',''),('SOURCE','Editable by stage','')])
 
 active=None
@@ -108,8 +113,17 @@ class DFGenerate(bpy.types.Operator):
             for ob in self.build.results:
                 ob.select_set(True)
             c.view_layer.objects.active=self.build.results[0]
+            choice=self.build.c.finish_view
+            if choice!='OVERVIEW' and self.area and self.area.type=='VIEW_3D':
+                view=self.area.spaces.active.region_3d
+                eye,goal=[Vector(self.build.position(p)) for p in self.build.overlook]
+                if choice=='RETURN':eye,goal=goal,eye
+                view.view_perspective='PERSP'
+                view.view_rotation=(goal-eye).to_track_quat('-Z','Y')
+                view.view_location=goal
+                view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.10.1 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.11.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -154,7 +168,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.10.1'
+    bl_label='DragonForge 0.11.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'

@@ -1,7 +1,7 @@
 """A continuous upper route with embedded supports, ramps and measured gaps."""
 from math import hypot,sin,pi
 from .mapping import course,chain
-from .perimeter import between,up,strip,fan
+from .perimeter import between,up,strip,fan,profile
 
 # Support footprint, cross-section at the neck, cap, deck, edge and soffit.
 sections=[
@@ -17,6 +17,13 @@ def highroad(b):
     stride=getattr(b.c,'jump',3.5)
     slope=getattr(b.c,'grade',.28)
     stations=[]
+    # Keep an unobstructed sightline across the last gap. Only the long
+    # route gains height. The final drop gives a direct return to the start.
+    total=sum(hypot(a[0]-d[0],a[1]-d[1]) for a,d in zip(points,points[1:]))
+    travel=0
+    target=10.5+((b.c.seed+b.c.index)%4)
+    wave_count=2 if b.c.index in (1,2,6,8,13) else 1
+    h=.72
     for i,(x,y) in enumerate(points):
         a=points[max(0,i-1)]
         c=points[min(i+1,len(points)-1)]
@@ -30,9 +37,11 @@ def highroad(b):
         b.holes.append(root)
         if i:
             distance=hypot(x-a[0],y-a[1])
-            rise=min(2.7,(distance-10)*slope*.78)
-            h+=rise if i<=len(points)//2+1 else -rise*.78
-        else:h=.72
+            travel+=distance
+            f=travel/total
+            desired=.72+target*f+3.4*sin(wave_count*2*pi*f)*sin(pi*f)
+            limit=(distance-9)*slope*.91
+            h+=max(-limit,min(limit,desired-h))
         top=[up(p,h) for p in base]
         trim=[up(p,h-.46) for p in base]
         chart=chain(root,8)
@@ -49,9 +58,28 @@ def highroad(b):
             if (j==0 and i<len(points)-1) or (j==4 and i):continue
             k=(j+1)%8
             b.emit([trim[j],trim[k],top[k],top[j]],edge)
-        fan(b.emit,top,(x,y,h),deck)
+        # Fold a pair of pylons out of the destination terrace. The side
+        # facing the starting pad stays clear for the descent.
+        if i==len(points)-1 or (i>1 and i%5==2):
+            center=(x,y,h)
+            inner=[between(center,p,.61) for p in top]
+            for j in range(8):
+                k=(j+1)%8
+                face=[top[j],top[k],inner[k],inner[j]]
+                if j in (2,6) and (i<len(points)-1 or
+                        (top[j][0]-x)*(points[0][0]-x)+(top[j][1]-y)*(points[0][1]-y)<0):
+                    mid=between(between(*face[:2],.5),between(*face[2:],.5),.5)
+                    height=6 if i==len(points)-1 else 2.1
+                    profile(b.emit,face,mid,[(.81,.3,0),(.59,height,stone),
+                          (.76,height+.5,17),(.07,height+2,14)],14)
+                else:b.emit(face,edge)
+            fan(b.emit,inner,center,20 if i==len(points)-1 else deck)
+        else:fan(b.emit,top,(x,y,h),deck)
         stations.append(top)
     b.landings=[between(r[0],r[4],.5) for r in stations]
+    start,end=b.landings[0],b.landings[-1]
+    lip=min(stations[-1],key=lambda p:hypot(p[0]-start[0],p[1]-start[1]))
+    b.overlook=(up(start,1.7),up(lip,1.7))
     b.jumps=[]
     b.slopes=[]
     cumulative=0
@@ -60,6 +88,7 @@ def highroad(b):
         run=hypot(q[0]-p[0],q[1]-p[1])
         b.slopes.append(abs(q[2]-p[2])/run)
         jump=(i+b.c.seed)%3==1 or i==len(stations)-2
+        if i==0:jump=False
         gap=min(stride*.68,run*.28) if jump else 0
         def section(t):
             l,r=between(A[0],B[5],t),between(A[1],B[4],t)
@@ -76,11 +105,36 @@ def highroad(b):
         def span(lo,hi):
             old=section(lo)
             n=max(1,round(run*(hi-lo)/3))
+            covered=not jump and i>0 and run>12 and (i+b.c.seed)%4==0
+            if covered:n=max(n,6)
+            def arch(section):
+                l,r=section[:2]
+                mid=between(l,r,.5)
+                return [l,up(l,4.7),up(mid,6.2),up(r,4.7),r],[
+                    between(l,r,.14),up(between(l,r,.14),3.7),up(mid,5.2),
+                    up(between(l,r,.86),3.7),between(l,r,.86)]
             for j in range(1,n+1):
                 new=section(hi if j==n else lo+(hi-lo)*j/n)
                 x=(cumulative+run*(lo+(hi-lo)*(j-1)/n))/8
                 y=(cumulative+run*(lo+(hi-lo)*j/n))/8
+                if covered:
+                    out1,in1=arch(old)
+                    out2,in2=arch(new)
+                    if j==1 or j==n:
+                        outer,inside=(out2,in2) if j==1 else (out1,in1)
+                        for s in range(4):
+                            face=[inside[s],outer[s],outer[s+1],inside[s+1]]
+                            b.emit(face if j==1 else face[::-1],2)
+                        f=[old[0],new[0],in2[0],in2[-1],new[1],old[1]] if j==1 else [
+                            new[1],old[1],in1[-1],in1[0],old[0],new[0]]
+                        fan(b.emit,f,between(old[0],new[1],.5),deck)
+                    else:
+                        for s in range(4):
+                            b.emit([out1[s],out2[s],out2[s+1],out1[s+1]],0 if s in (0,3) else 4)
+                            b.emit([in1[s+1],in2[s+1],in2[s],in1[s]],10)
+                        b.emit([in1[0],in2[0],in2[-1],in1[-1]],deck)
                 for k,t in enumerate((deck,edge,soffit,edge)):
+                    if k==0 and covered:continue
                     m=(k+1)%4
                     uv=[(0,x),(0,y),(.625,y),(.625,x)] if k==0 else None
                     b.emit([old[k],new[k],new[m],old[m]],t,uv)
@@ -100,6 +154,7 @@ def highroad(b):
 
 def lane_distance(b,x,y):
     points=b.design[3]
+    points=points+[points[0]]
     result=1e6
     for (a,d),(u,v) in zip(points,points[1:]):
         dx,dy=u-a,v-d

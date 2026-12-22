@@ -20,8 +20,8 @@ class Builder:
         self.temp=[];self.results=[]
         self.faces=[];self.groups=[];self.layers=[]
         self.mat=None
-        self.plan=draw(c)
-        self.design=design(c)
+        self.plan,path=draw(c)
+        self.design=(*design(c),path)
         self.ports={}
         self.charts={}
         self.routes=[]

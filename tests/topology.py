@@ -15,8 +15,11 @@ def route_checks(tree,builder):
         u,v=(Vector(builder.position(pt)) for pt in (a,b))
         assert tree.ray_cast(u,v-u,(v-u).length)[0] is None,(a,b)
     from math import hypot
-    assert len(builder.ports)==2*(len(builder.design[1])+1)
+    assert len(builder.ports)==2*(len(builder.design[1])+2)
     assert builder.jumps and max(builder.slopes)<=getattr(builder.c,'grade',.28)
+    clear(*builder.overlook)
+    assert builder.landings[-1][2]-builder.landings[0][2]>6
+    assert (0,99) in builder.ports and (1,99) in builder.ports
     for a,b in builder.jumps:
         assert hypot(a[0]-b[0],a[1]-b[1])<=getattr(builder.c,'jump',3.5)
         assert abs(a[2]-b[2])<1.5
@@ -95,7 +98,8 @@ for detail,seed,scale in cases:
         signature=repr(builder.plan)
         assert signature not in seen_layouts
         seen_layouts.add(signature)
-        assert builder.plan==Builder(cfg).plan
+        again=Builder(cfg)
+        assert (builder.plan,builder.design[3])==(again.plan,again.design[3])
         before=set(bpy.context.scene.objects)
         for stage in builder.run():
             assert len(set(bpy.context.scene.objects)-before)==(0 if stage=="Painting atlas" else 1)

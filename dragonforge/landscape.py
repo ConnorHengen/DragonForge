@@ -42,8 +42,8 @@ def ground(b):
         return contains(coast,x,y) and not any(contains(loop,x,y) for loop in b.holes)
     phase=b.plan[5]
     spacing=8-.8*b.c.geometry
-    for j in range(-21,22):
-        for i in range(-28,29):
+    for j in range(-36,37):
+        for i in range(-39,40):
             x=spacing*(i+.5*(j%2)+b.rng.uniform(-.16,.16))
             y=spacing*(j+b.rng.uniform(-.16,.16))
             if keep(x,y):
@@ -93,7 +93,8 @@ def grove(b):
             x=b.rng.uniform(-58,58)
             y=b.rng.uniform(-50,49)
             if not contains(b.plan[4],x,y) or distance(b.shore,x,y)<6:continue
-            if min(hypot(x-u,y-v) for u,v in b.design[3])<19:continue
+            from .traversal import lane_distance
+            if lane_distance(b,x,y)<10:continue
             if b.c.index in (1,6,10,13) and abs(x)<31:continue
             if abs(x)<10 or (abs(x)<35 and y>-10):continue
             if hypot(x,y)>58:continue

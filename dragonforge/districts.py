@@ -1,6 +1,6 @@
 """Exterior cliffs, atria and branches share the same door section."""
 from .mapping import chain,course
-from math import sin,cos,pi
+from math import sin,cos,pi,atan2
 from .perimeter import up,between,strip,fan,profile,circle,bridge
 
 def shell(b,i,rim,o,gates,kind):
@@ -33,12 +33,16 @@ def shell(b,i,rim,o,gates,kind):
         heights=[(26 if closed else 10)+(4*sin(j*.54+phase) if rough else 2*cos(j*.61)) for j in range(count)]
     H=refine([up(p,h) for p,h in zip(rim,heights)])
     E=refine([up(p,h) for p,h in zip(outer,heights)])
+    if kind=='mall':
+        # Choose the midpoint of the widest uninterrupted shopping arcade.
+        descent=max(range(count),key=lambda j:min(abs((j-g+30)%60-30) for g in gates))
     for n,(j,s) in enumerate(spans):
         m=(n+1)%N
         gate=j in gates
         def walk(p):
-            if kind!="mall" or p[1]*(1 if 15 in gates else -1)>0:return 6
-            return min(6,.14+.195*max(0,abs(p[0])-4))
+            if kind!='mall':return 6
+            index=atan2(p[1],p[0])*30/pi
+            return min(6,.14+1.55*max(0,abs((index-descent+30)%60-30)-.55))
         def spring(a,q):
             return up(a,min(3.25,walk(a)*.55)+(1.62*sin(pi*q/4) if gate and q in (1,2,3) else 0))
         A,B=inner[n],inner[m]
@@ -119,6 +123,8 @@ def main(b):
     form,arms=b.design[:2]
     rim=b.plan[4]
     gates={15*direction:j for j,(direction,*_) in enumerate(arms,1)}
+    sign=-1 if b.c.seed%2 else 1
+    gates[(15*arms[0][0]+sign*4)%60]=99
     b.shore=shell(b,0,rim,(0,0,0),gates,form)
 
 def branch(b,i):
@@ -128,6 +134,11 @@ def branch(b,i):
     x,y,_=between(*port,.5)
     r=14 if kind=='vault' else 20
     length=32+r*1.12+b.rng.uniform(0,9)
+    if i==1:
+        sign=-1 if b.c.seed%2 else 1
+        tx,ty,_=between(*b.ports[0,99],.5)
+        lateral=max(54,sign*((ty-y)*cos(a)-(tx-x)*sin(a)))
+        length=max(length,54+(tx-x)*cos(a)+(ty-y)*sin(a))
     o=(x+length*cos(a),y+length*sin(a),dz)
     rim=circle(o,r,24,a+pi-pi/24)
     # Shape the distal end independently while keeping the entrance and
@@ -146,9 +157,10 @@ def branch(b,i):
     inner=shell(b,i,rim,o,gates,kind)
     if i==1:
         angle=a+(-pi/2 if b.c.seed%2 else pi/2)
-        secret=(o[0]+54*cos(angle),o[1]+54*sin(angle),dz-5)
+        secret=(o[0]+lateral*cos(angle),o[1]+lateral*sin(angle),dz-5)
         wall=circle(secret,12,16,angle+pi-pi/16)
-        inset=shell(b,99,wall,secret,{0:1},'vault')
+        inset=shell(b,99,wall,secret,{0:1,(-sign*4)%16:0},'vault')
+        bridge(b,b.ports[0,99],b.ports[99,0],16,b.rng,'hall')
         bridge(b,b.ports[1,99],b.ports[99,1],10,b.rng,'hall')
         profile(b.emit,inset,secret,[(.68,0,16),(.32,.45,0),(.31,1,17)],22)
     bridge(b,port,b.ports[i,0],5 if kind=='dock' else 16,b.rng,passage)
