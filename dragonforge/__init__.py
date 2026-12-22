@@ -9,7 +9,7 @@ import sys
 # before importing any new consumer, including during recovery from a failed load.
 def _load_modules():
     invalidate_caches()
-    for name in ('art','mapping','sectors','worlds','build'):
+    for name in ('art','mapping','sectors','worlds','model','build'):
         qualified = f'{__package__}.{name}'
         cached = sys.modules.get(qualified)
         globals()[name] = reload(cached) if cached is not None else import_module(qualified)
@@ -116,7 +116,7 @@ class DFGenerate(bpy.types.Operator):
                 view.view_location=goal
                 view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.14.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.15.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -161,7 +161,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.14.0'
+    bl_label='DragonForge 0.15.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'

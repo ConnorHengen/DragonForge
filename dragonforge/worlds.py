@@ -134,7 +134,7 @@ def hotel(q):
             q.block(sign*j,y+3,0,2,0,11,STONE)
             q.block(sign*(j+1),y-6,0,0,2,4,GLASS)
             q.block(sign*(j+1),y-6,0,0,7,10,GLASS)
-        q.tower(sign*w,y-5,2,13)
+        q.tower(sign*w,y-5,2,18)
     q.block(0,y-8,9,1,5,6,BAND)
     for x in (-8,-3,3,8):q.col(x,y-9,5)
     for x in (-4,4):q.portal(x,y-6,0,6)
@@ -152,6 +152,7 @@ def silos(q):
     q.floor(q.rect(0,0,n*7,17),0,DARK)
     for x,y in centres:
         h=q.r.randint(10,18)
+        q.rounds.append((x,y,5,0,h))
         q.fill(q.oval(x,y,5),0,h,0)
         q.fill(q.oval(x,y,4),0,h,AIR)
         q.dome(x,y,5,h,4)
@@ -230,6 +231,7 @@ def sundial(q):
     r=23+q.a
     q.floor(q.oval(0,0,r),0,ROCK)
     for j in range(1,9):
+        q.rounds.append((0,0,r-2*j,j-1,j))
         q.fill(q.oval(0,0,r-2*j),j-1,j,STONE if j%2 else LIME)
     for j in range(12):
         a=j*np.pi/6
@@ -266,12 +268,13 @@ def kilns(q):
             x=sign*q.r.randint(9,14)
             h=q.r.randint(7,12)
             for r,z,k in [(5,0,h),(4,h,h+2),(3,h+2,h+3),(2,h+3,h+9)]:
+                q.rounds.append((x,y,r,z,k))
                 q.fill(q.oval(x,y,r),z,k,4)
                 q.fill(q.oval(x,y,r-1),z,k,AIR)
                 q.fill(q.oval(x,y,r)&~q.oval(x,y,r-1),k-1,k,BAND)
             q.block(x-sign*4,y,2,1,0,4,AIR)
             q.block(x,y,1,1,0,1,14)
-    q.arcade(-16,18,8,1,h=8,t=10)
+    q.arcade(-16,20,8,1,h=8,t=10)
     q.block(0,16,5,1,7,8,5)
     q.stairs(0,7,0,1,8)
     q.entry=(0,-18,0)
@@ -281,6 +284,7 @@ def observatory(q):
     # Long approach, elevated rotunda, split viewing balconies and slit dome.
     r=10+q.a
     q.floor(q.path([(0,-29),(0,5)],4),0,ROCK)
+    q.rounds.append((0,6,r,6,16))
     q.floor(q.oval(0,6,r+3),6,STONE)
     q.fill(q.oval(0,6,r)&~q.oval(0,6,r-1),6,16,DARK)
     q.dome(0,6,r,16,3)
@@ -388,6 +392,7 @@ def extensions(q):
         # a sunken courtyard. Tall corner turrets cap the pitched roof.
         w,d=17+a,16+b
         y=d-2
+        q.hips.append((0,y,w,6,13))
         for j in range(1,6):
             q.block(0,y,w-j,6-j,12+j,13+j,ROOF if j<5 else 17)
         q.hall(s*(w+4),y-7,4,10,0,9,STONE,4)
@@ -396,7 +401,7 @@ def extensions(q):
         q.portal(s*(w+4),y-17)
         q.passage([(s*(w+4),y-16),(s*(w+4),-14),(s*10,-14)],1)
         for sign in (-1,1):
-            q.tower(sign*(w-2),y+5,3,16,0,3)
+            q.tower(sign*(w-2),y+5,3,20,0,3)
         q.block(0,y-6,2,0,0,5,AIR)
     elif i==5:
         q.floor(q.rect(-s*8,-23,14,7),0,LIME)
@@ -410,6 +415,7 @@ def extensions(q):
         q.arcade(-24,23,12,1,1,6)
         for x in (-18,-4,10):
             q.portal(x,20,0,1)
+            q.hips.append((x,16,5,4,9))
             for j in range(1,4):q.block(x,16,5,4-j,8+j,9+j,4)
         q.tower(-s*20,28,3,12,0,3)
         q.floor(q.path([(0,27),(s*12,37)],3),1,LIME)

@@ -5,9 +5,9 @@ from mathutils import Vector
 from .art import material,repeat,trim
 from .mapping import pack
 from .worlds import names,generate
-from .sectors import surface
+from .model import surface
 
-stages=['Carving sectors','Welding boundaries','Mapping stone and water','Vertex lighting','Assembly']
+stages=['Carving sectors','Modelling contours','Mapping stone and water','Vertex lighting','Assembly']
 
 class Builder:
     def __init__(self,c):
@@ -137,7 +137,7 @@ class Builder:
             return (x*self.world.pitch,y*self.world.pitch,z*self.world.step+1.25)
         self.overlook=eye(self.world.entry),eye(self.world.goal)
         yield stages[1]
-        self.faces=list(surface(self.world))
+        self.faces=list(surface(self.world,self.charts))
         yield stages[2]
         self.layers.append(self.attributes(self.faces))
         self.temp.append(self.mesh(self.faces,self.c.preset,False))

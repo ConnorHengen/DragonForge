@@ -33,6 +33,12 @@ class Quarry:
         self.entry=(0,-19,0)
         self.goal=(0,17,0)
         self.water=[]
+        self.caps=[]
+        self.shafts=[]
+        self.arcs=[]
+        self.runs=[]
+        self.rounds=[]
+        self.hips=[]
         self.step=min(1.,getattr(c,'jump_height',1.1)*.89)
         self.pitch=min(2.,getattr(c,'jump',3.5)*.78)
 
@@ -80,10 +86,12 @@ class Quarry:
         self.floor(shape,z,t)
 
     def stairs(self,x,y,dx,dy,n,lo=0,width=1,t=LIME):
+        self.runs.append((x,y,dx,dy,n,lo,width))
         for j in range(n):
             self.block(x+j*dx,y+j*dy,abs(dy)*width,abs(dx)*width,lo,lo+j+1,t)
 
     def col(self,x,y,h,z=0,t=STONE):
+        self.shafts.append((x,y,z,h,t))
         self.block(x,y,0,0,z,z+h,t)
         for k in (z,z+h-1):
             self.block(x,y,0,0,k,k+1,BAND)
@@ -96,14 +104,17 @@ class Quarry:
         self.block(x,y,w,d,z+h-1,z+h,BAND)
 
     def portal(self,x,y,dx=0,z=0):
+        self.arcs.append((x,y,dx,z+5))
         self.block(x,y,1-dx,dx,z,z+4,AIR)
         self.block(x,y,0,0,z+4,z+5,AIR)
 
     def dome(self,x,y,r,z,t=3):
+        self.caps.append((x,y,r,z,t))
         for j in range(r+1):
             self.fill(self.oval(x,y,max(.6,(r*r-j*j)**.5)),z+j,z+j+1,t if j else BAND)
 
     def tower(self,x,y,r,h,t=STONE,roof=3):
+        self.rounds.append((x,y,r,-7,h))
         m=self.oval(x,y,r)
         self.floor(m,h,t)
         self.fill(m,h-1,h,BAND)
@@ -115,6 +126,7 @@ class Quarry:
         self.dome(x,y,r,5+z)
 
     def arcade(self,x,y,n,axis,z=0,h=6,t=STONE):
+        self.arcs.extend((x+axis*(4*j+2),y+(1-axis)*(4*j+2),1-axis,z+h-1) for j in range(n))
         for j in range(n+1):
             self.col(x+4*j*axis,y+4*j*(1-axis),h,z,t)
             if j==n:break
@@ -189,8 +201,8 @@ def repair(vol):
         if not changed:return
     raise ValueError('Unresolved sector contact')
 
-def surface(q):
-    """Collect exposed faces, weld, keep the exterior shell and soften rock."""
+def boundary(q):
+    """Find the connected sector interfaces used as modelling constraints."""
     vol=q.vol
     groups=[]
     for axis in range(3):
@@ -230,24 +242,7 @@ def surface(q):
         if len(seen)>len(largest):largest=seen
     keep=sorted(largest)
     faces,tiles=faces[keep],tiles[keep]
-    points=verts.astype(float)-[N+.5,N+.5,Z]
-    fixed=points.copy()
-    soft=np.ones(len(points),bool)
-    soft[faces[~np.isin(tiles,[7,8,9,12,10])]]=False
-    water=np.zeros(len(points),bool)
-    water[faces[tiles==12]]=True
-    src=faces.ravel()
-    dst=np.roll(faces,-1,axis=1).ravel()
-    degree=np.maximum(np.bincount(src,minlength=len(points)),1)
-    for _ in range(5):
-        avg=np.stack([np.bincount(src,weights=points[dst,k],minlength=len(points))/degree for k in range(3)],axis=1)
-        points+=np.where(soft[:,None],.59,.05)*(avg-points)
-        points=fixed+np.clip(points-fixed,-.42,.42)
-    points[water,2]=fixed[water,2]
-    points*= [q.pitch,q.pitch,q.step]
-    coords=list(map(tuple,points.tolist()))
-    for f,t in zip(faces.tolist(),tiles.tolist()):
-        yield tuple(coords[k] for k in f),t
+    return verts.astype(float)-[N+.5,N+.5,Z],faces,tiles
 
 def underpass(q):
     """Bore a seeded return route between two dry, level strips.
