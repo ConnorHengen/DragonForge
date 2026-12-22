@@ -1,476 +1,305 @@
-from math import sin,cos,pi,tau,ceil,atan2,hypot
+"""Construct the exposed skin directly from shared floor and section drawings."""
+from math import sin,cos,pi,hypot,atan2
 from mathutils import Vector
-from random import Random
 import bpy
 from .art import material
+from .layouts import sites
 
-# hall centres, high islands in route order, ground islands, basin elevation
-plans=[
-([(-24,12,0),(21,25,0)], [(-25,-16,5),(0,-25,7),(24,-9,5)],[(0,0,13),(0,24,10)],-2),
-([(0,31,2)], [(-27,21,7),(-32,-7,5),(-9,-24,3),(21,-17,6),(30,10,9)],[(0,0,10),(-16,9,8),(13,10,7)],-1),
-([(-20,17,1),(21,7,0)], [(-27,-13,6),(-6,-28,4),(19,-23,5)],[(0,0,10),(3,26,9)],-3),
-([(26,19,3)], [(-2,32,12),(-29,17,8),(-26,-16,4),(3,-26,6),(30,-13,8)],[(0,0,13),(-7,14,8)],-1),
-([(0,28,0),(-29,-2,0)], [(-12,-27,5),(17,-20,7),(29,7,5)],[(0,0,12),(13,9,9)],-1),
-([(-23,14,0)], [(-24,-16,5),(2,-28,5),(31,-10,8),(26,18,6),(3,30,5)],[(0,0,11),(9,12,9)],-2),
-([(-26,10,2)], [(-25,-19,7),(3,-30,4),(26,-14,7),(30,14,11),(3,29,14)],[(0,0,10),(12,5,8),(-6,13,8)],-1),
-([(23,23,0)], [(-6,31,5),(-31,14,7),(-31,-14,4),(0,-28,5),(28,-10,5)],[(0,0,11),(6,12,7)],-1)]
-names=['Mall','Swamp Caves','Crypts','Valley','Hotel Gardens','Silos','Jungle Waterfalls','Marina']
-stages=['Islands','Cliffs and caves','Facades','Room plans','Ramps','Roof terraces','High routes','Colonnades','Hidden galleries','Landmarks','Planting','Water','Painting atlas','Mapping','Illumination','Assembly']
+names=[site.name for site in sites]
+stages=['South basin','Lower paths','Terraces','Upper paths','Courtyard','North ridge',
+        'Ground rooms','Upper rooms','Galleries','Ramp bays','Colonnades','Landmarks',
+        'Painting atlas','Mapping','Illumination','Assembly']
+# Every cross-section uses these same sill, lintel and slab elevations.
+levels=(0,1,3.8,4.5,5,6,8.8,9.5,10)
+corners=((0,0),(1,0),(1,1),(0,1))
+directions=((0,-1),(1,0),(0,1),(-1,0))
+def square(x,y,z):
+    return [(x+i,y+j,z) for i,j in corners]
+
+def distance(x,y,a,b):
+    dx,dy=b[0]-a[0],b[1]-a[1]
+    t=max(0,min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)))
+    return hypot(x-a[0]-t*dx,y-a[1]-t*dy)
 
 class Builder:
     def __init__(self,c):
         self.c=c
-        self.p=c.index
-        self.rand=Random(c.seed)
-        self.halls,self.high,self.low,self.water=plans[self.p]
-        self.n=6+2*c.geometry
-        self.parts=[]
+        self.site=s=sites[c.index]
         self.temp=[]
         self.mat=None
-        self.origin=(0,0,0)
+        self.faces=[]
+        self.groups=[]
+        self.heights={}
+        self.solid={}
+        self.holes=set()
+        self.features=[]
+        self.paths=[(a,b) for line in s.walks for a,b in zip(line,line[1:])]
+        self.g=s.gate
+        self.pillars=[]
+        self.ramps=[(-8,0),(6,5)]
+        self.design()
 
-    def face(self,pts,t,shade=1):
-        x,y,z=self.origin
-        vs=[(x+i,y+j,z+k) for i,j,k in pts]
-        a,b,c=map(Vector,vs[:3])
-        normal=(b-a).cross(c-a)
-        if normal.length<.00001:return
-        normal.normalize()
-        sun=max(0,normal.dot(Vector((-.48,-.57,.66))))
-        uv=[(0,0),(1,0),(1,1),(0,1)]
-        if len(vs)==3:uv[2]=(.5,1)
-        for (i,j,k),(u,v) in zip(vs,uv):
-            self.verts.append((i*self.c.scale,j*self.c.scale,k*self.c.scale))
-            self.uv.extend(((72*(t%4)+4.5+63*u)/288,(72*(t//4)+4.5+63*v)/288))
-            if self.origin in self.halls and k<z+9.6:
-                shadeFactor=.64+.27*min(1,abs(j-y)/10)+.07*sin(i)
-                if abs(k-z)<.08 or abs(k-z-5)<.08:shadeFactor*=.87
-            else:shadeFactor=1
-            power=shadeFactor*shade*self.c.bright*max(.49,min(1,.81+.029*k))
-            if self.p in (1,2):power*=.83
-            self.colors.extend((power*(.51+.68*sun),power*(.59+.49*sun),power*(.79+.23*sun),1))
-        self.faces.append(tuple(range(len(self.verts)-len(vs),len(self.verts))))
+    def design(self):
+        # Occupancy is a plan of usable space. Never instantiate the cells.
+        s=self.site
+        for x in range(-10,10):
+            for y in range(3,19):
+                for k in range(8):
+                    storey,bay=divmod(k,4)
+                    tile=None
+                    if bay==3:
+                        if not (-3<=x<3 and 7<=y<13):
+                            tile=1 if not storey else s.trim
+                        if 5<=y<15 and (x in (-8,-7) if not storey else x in (6,7)):
+                            tile=None
+                    elif x in (-10,9) or y in (3,18):
+                        door=y in (3,18) and -1<=x<1
+                        door|=y==3 and storey and self.g<=x<self.g+2
+                        window=bay==1 and ((y in (3,18) and abs(x+.5) in (3.5,6.5))
+                                          or (x in (-10,9) and y in (6,10,14,16)))
+                        if not door and not window:tile=0 if bay!=2 else 2
+                    elif not storey:
+                        for wall,start,end,opening in s.screens:
+                            if x==wall and start<=y-3<end and (bay==2 or not opening<=y-3<opening+2):
+                                tile=0 if bay!=2 else s.trim
+                        # Rear screened passage to the treasury
+                        if y==16 and -2<=x<2:tile=15
+                    if tile is not None:self.solid[x,y,k]=tile
+        for x,z in self.ramps:
+            for i in (x,x+1):
+                for k in range(4):
+                    self.solid[i,15,k+int(z/5)*4]=0
+        # A raised processional gallery shares a threshold with the upper floor.
+        for x in range(self.g,self.g+2):
+            for y in range(-12,3):
+                self.solid[x,y,3]=5 if self.c.index in (1,7) else 1
+        for x in range(-8,8):
+            for y in range(0,3):
+                self.solid[x,y,3]=1
+        for x in (-8,-4,3,7):
+            if not self.g<=x<self.g+2:self.pillars.append((x,0))
+        for x in (self.g,self.g+1):
+            for k in range(3):self.solid[x,-12,k]=0
+        for y in (-6,1):
+            for x in (self.g,self.g+1):
+                self.pillars.append((x,y))
+        for x,y,kind in s.features:
+            radius=2 if kind in ('silo','beacon') else 1
+            patch={(i,j) for i in range(x-radius,x+radius+1) for j in range(y-radius,y+radius+1)}
+            if any((i,j,3) in self.solid or self.g<=i<self.g+2 and -21<=j<-12 for i,j in patch):continue
+            if patch & self.holes or any(-10<=i<10 and 3<=j<19 for i,j in patch):continue
+            self.holes.update(patch)
+            self.features.append((x,y,kind,radius))
+        # Interior lotus shafts stitch the gallery soffit to the floor.
+        for x in (-5,-4,3,4):
+            for y in (5,10,14):
+                if all((x,y,k) not in self.solid for k in range(3)) and (x,y,3) in self.solid:
+                    if not any((u,y) in self.pillars for u in (x-1,x+1)):
+                        self.pillars.append((x,y))
+        # Roof finials grow out of the terrace rather than sitting on a cap.
+        self.finials={(x,y) for x in (-9,8) for y in (4,17)}
+        if self.c.arch>=2:self.finials.update([(-4,4),(3,4)])
+        if self.c.arch>=3:self.finials.update([(-4,17),(3,17)])
+        if self.c.arch>=4:self.finials.update([(-9,11),(8,11)])
 
-    def quad(self,a,b,c,d,t,shade=1):
-        # tile long planar spans
-        n=max(1,ceil((Vector(b)-Vector(a)).length/5.5))
-        m=max(1,ceil((Vector(d)-Vector(a)).length/5.5))
-        if n*m==1:return self.face([a,b,c,d],t,shade)
-        a,b,c,d=map(Vector,(a,b,c,d))
-        def pt(i,j):return a.lerp(b,i/n).lerp(d.lerp(c,i/n),j/m)
-        for i in range(n):
-            for j in range(m):
-                self.face([pt(i,j),pt(i+1,j),pt(i+1,j+1),pt(i,j+1)],t,shade)
+    def height(self,x,y):
+        if (x,y) in self.heights:return self.heights[x,y]
+        s=self.site
+        h=max([0]+[z*max(0,1-(hypot(x-i,y-j)/r)**2)**1.5 for i,j,r,z in s.ridges])
+        seed=self.c.seed*.17
+        h*=1+.04*self.c.terrain*sin(x*1.24+seed)*cos(.63*y)
+        if any(((x-i)/a)**2+((y-j)/b)**2<1 for i,j,a,b in s.pools):h=-1
+        if self.c.index==6 and y in range(-11,-6) and abs(x+11)<5:
+            h=max(-1,(abs(x)-9)*2)
+        if -10<=x<=10 and 0<=y<=19 or self.g<=x<=self.g+2 and -21<=y<=3:
+            h=0
+        if any(max(abs(x-i-.5),abs(y-j-.5))<=r+.5 for i,j,kind,r in self.features):h=0
+        self.heights[x,y]=h
+        return h
 
-    def box(self,x,y,z,w,l,h,t=0,shade=1):
-        self.boundaries.add(len(self.verts))
-        a=[(x+i*w/2,y+j*l/2,z) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-        b=[(i,j,z+h) for i,j,k in a]
-        for i in range(4):self.quad(a[i-1],a[i],b[i],b[i-1],t,shade)
-        self.quad(*b,t,shade)
-        self.quad(*a[::-1],t,shade*.75)
+    def ground(self,x,y):
+        return (x,y,self.height(x,y))
 
-    def profile(self,x,y,z,rows,n=None,rough=0):
-        self.boundaries.add(len(self.verts))
-        n=n or self.n
-        ring=[(cos(i*tau/n),sin(i*tau/n),1+self.rand.uniform(-rough,rough)) for i in range(n)]
-        for j,(h,r,t) in enumerate(rows):
-            b=[(x+u*r*q,y+v*r*q,z+h) for u,v,q in ring]
-            if j:
-                for i in range(n):self.quad(a[i-1],a[i],b[i],b[i-1],t)
-            if j in (0,len(rows)-1):
-                for i in range(n):
-                    points=[b[i-1],b[i],(x,y,z+h)]
-                    if j and r>4:
-                        self.cap(points,t)
-                    else:self.face(points if j else points[::-1],t)
-            a=b
+    def emit(self,points,t):
+        self.faces.append((tuple(points),t))
 
-    def cap(self,points,t):
-        # Clip planar caps to atlas repeat boundaries in world units.
-        size=5
-        def clip(poly,axis,value,sign):
-            out=[]
-            for i,b in enumerate(poly):
-                a=poly[i-1]
-                u=(a[axis]-value)*sign
-                v=(b[axis]-value)*sign
-                if u*v<0:out.append(a.lerp(b,u/(u-v)))
-                if v>=0:out.append(b)
-            return out
-        def cells(k):
-            return range(int(min(v[k] for v in points)//size),int(max(v[k] for v in points)//size)+1)
-        for x in cells(0):
-            for y in cells(1):
-                poly=list(map(Vector,points))
-                for axis,q in enumerate((x,y)):
-                    poly=clip(clip(poly,axis,q*size,1),axis,(q+1)*size,-1)
-                for i in range(2,len(poly)):
-                    tri=[poly[0],poly[i-1],poly[i]]
-                    n=len(self.uv)
-                    self.face(tri,t)
-                    if len(self.uv)>n:
-                        self.uv[n:]=[v for a,b,_ in tri for v in ((72*(t%4)+4.5+63*(a/size-x))/288,(72*(t//4)+4.5+63*(b/size-y))/288)]
+    def terrain(self,start,end):
+        for x in range(-26,26):
+            for y in range(start,end):
+                p=[self.ground(x+i,y+j) for i,j in corners]
+                self.emit(square(x,y,-4)[::-1],10)
+                for i,(dx,dy) in enumerate(directions):
+                    if -26<=x+dx<26 and -26<=y+dy<26:continue
+                    a,b=p[i],p[(i+1)%4]
+                    self.emit([(*a[:2],-4),(*b[:2],-4),b,a],9)
+                if (x,y) in self.holes or (x,y) in self.pillars or (x,y,0) in self.solid:continue
+                if self.g<=x<self.g+2 and -21<=y<-12:continue
+                if any(i<=x<i+2 and not z and 6<=y<15 for i,z in self.ramps):continue
+                h=[a[2] for a in p]
+                d=min(distance(x+.5,y+.5,a,b) for a,b in self.paths)
+                t=[1,8,10,7,7,8,7,0][self.c.index]
+                if max(h)==-1:t=12
+                elif self.c.index==6 and -11<=y<-7 and -15<=x<-9:t=13
+                elif max(h)-min(h)>1.25:t=10 if self.c.index in (1,2) else 9
+                elif d<1.2:t=5 if self.c.index in (1,7) else 1
+                elif -10<=x<10 and 3<=y<19:
+                    t=15 if y>=16 else 1
+                    if -1<=x<1 and y<16:t=self.site.trim
+                    if self.c.interior>=2 and x in (-3,2):t=2
+                    if self.c.interior==3 and y in (5,14):t=3
+                self.emit(p,t)
 
-    def rock(self,x,y,h,r):
-        t=10 if self.p in (1,2) else 9
-        top=[1,8,15,7,7,8,7,0][self.p]
-        self.profile(x,y,0,[(-7,r*1.15,t),(h-2,r*.91,t),(h-.8,r*1.04,t),(h-.23,r,t),(h,r*.97,top)],9+3*self.c.terrain,.13)
+    def walls(self,start,end,exterior=False):
+        for (x,y,k),t in self.solid.items():
+            if not start<=k<end or (y<3)!=exterior:continue
+            lo,hi=levels[k:k+2]
+            a,b=square(x,y,lo),square(x,y,hi)
+            for i,(dx,dy) in enumerate(directions):
+                if (x+dx,y+dy,k) in self.solid:continue
+                if y==-12 and i==0:continue
+                if y==15 and any(rx<=x<rx+2 and z<=lo<z+5 for rx,z in self.ramps) and i==0:continue
+                j=(i+1)%4
+                if y==14 and ((k==3 and (x,i) in ((-9,1),(-6,3))) or (k==7 and (x,i) in ((5,1),(8,3)))):
+                    self.emit([a[i] if i==1 else a[j],b[j],b[i]],2)
+                else:self.emit([a[i],a[j],b[j],b[i]],2 if k%4==3 else t)
+            if k and (x,y,k-1) not in self.solid and not (k==3 and (x,y) in self.pillars):
+                self.emit(a[::-1],10 if k==3 else 0)
+            if (x,y,k+1) in self.solid:continue
+            if k==3 and 6<=x<8 and 6<=y<15:continue
+            if k==7 and (x,y) in self.finials:continue
+            self.emit(b,t)
 
-    def path(self,a,b,w=4,t=1,trim=True):
-        self.boundaries.add(len(self.verts))
-        x,y,z=a
-        X,Y,Z=b
-        ang=atan2(Y-y,X-x)
-        def point(end,s,h):
-            i,j,k=end
-            return (i-s*sin(ang),j+s*cos(ang),k+h)
-        for s,r,h,f in [(-w/2,w/2,0,t)]+([(-w/2-.18,-w/2,.12,14),(w/2,w/2+.18,.12,14)] if trim else []):
-            A,B,C,D=[point(e,u,h) for e,u in [(a,s),(b,s),(b,r),(a,r)]]
-            self.quad(A,B,C,D,f)
-            low=[(i,j,k-.48) for i,j,k in (A,B,C,D)]
-            self.quad(*low[::-1],10)
-            for i in range(4):self.quad(low[i-1],low[i],[A,B,C,D][i],[A,B,C,D][i-1],2 if trim else f)
+    def incline(self,x,z,start=6):
+        # The two sloped strips replace their floor. Terminate at the pier,
+        # splitting the cheek at every corresponding lintel and sill.
+        for y in range(start,start+9):
+            a=z+4.5*(y-start)/8
+            b=z+4.5*(y-start+1)/8 if y<start+8 else z+5
+            for i in (x,x+1):
+                self.emit([(i,y,a),(i+1,y,a),(i+1,y+1,b),(i,y+1,b)],1)
+            for i in (x,x+2):
+                side=[(i,y,z),(i,y+1,z)]
+                if y==start+8:side.extend((i,start+9,z+h) for h in levels[1:4])
+                if y<start+8 or start<0:side.append((i,y+1,b))
+                if y>start:side.append((i,y,a))
+                if i==x:side.reverse()
+                if y==start+8:
+                    center=(i,start+8.5,z+2)
+                    for j,v in enumerate(side):self.emit([side[j-1],v,center],0)
+                else:self.emit(side,0)
 
-    def column(self,x,y,z,h=5):
-        self.profile(x,y,z,[(0,.76,0),(.32,.76,15),(.5,.49,14),(h-.99,.38,0),(h-.85,.43,14),(h-.35,.8,3),(h-.17,.82,2),(h,.84,14)])
-
-    def jar(self,x,y,z):
-        self.profile(x,y,z,[(0,.36,4),(.8,.68,4),(1,.64,2),(1.32,.29,3),(1.44,.42,14),(1.44,.27,14),(1.1,.22,10)])
-
-    def palm(self,x,y,z,h):
-        self.profile(x,y,z,[(0,.52,5),(h*.6,.26,5),(h,.4,5)],7)
-        for j in range(8+self.c.decor):
-            a=j*2.4
-            def leaf(r,s,k):return (x+r*cos(a)-s*sin(a),y+r*sin(a)+s*cos(a),z+h+k)
-            tip=leaf(3+j%3*.5,0,-1+j%4*.58)
-            for sign in [-1,1]:
-                mid=leaf(1.8,.74*sign,.48)
-                self.face([leaf(0,0,0),leaf(1.9,0,1),mid],11)
-                self.face([leaf(1.9,0,1),tip,mid],11)
-
-    def fountain(self,x,y,z):
-        self.profile(x,y,z,[(0,3,0),(.6,3.4,3),(.7,3.5,14),(.7,3.1,14),(.58,3,12)])
-        self.profile(x,y,z,[(.5,.86,3),(1.9,.4,0),(2.5,2,3),(2.7,2,14),(2.72,1.8,12)])
-        self.profile(x,y,z,[(2.7,.35,3),(3.5,.21,14),(4,.55,3),(4.9,.03,14)])
-        for i in range(8):
-            a=i*pi/4
-            self.path((x+2*cos(a),y+2*sin(a),z+2.7),(x+2.6*cos(a),y+2.6*sin(a),z+.6),.19,13,False)
-
-    def hall(self,stage):
-        B=self.box
-        accent=[3,5,15,4,6,5,3,4][self.p]
-        if stage==2:
-            for s in [-1,1]:
-                for y in [-10,10]:
-                    for x in [3.5,9,11.8]:
-                        B(x*s,y,0,1.4,.75,10)
-                    for z in [0,5]:
-                        B(s*6.25,y,z,4.2,.67,1,accent)
-                        B(s*6.25,y,z+3.8,4.2,.67,1.2)
-                        B(s*10.4,y,z,1.5,.7,5)
-                    B(0,y,4,5.8,.7,1,2)
-                    B(0,y,9,5.8,.7,1,2)
-                for y in [-7,-3,3,7]:
-                    B(12*s,y,0,.65,1,10)
-                for z in [0,5]:
-                    B(12*s,0,z,.65,20,1)
-                    B(12*s,0,z+3.7,.65,20,1.3)
-                # battered entrance towers
-                self.profile(4*s,-11,0,[(0,1.9,0),(9.6,1.25,0),(10,1.3,2),(10.65,1.75,3),(10.87,1.78,14)],4)
-            B(0,-11,8.6,7.4,1.3,.85,2)
-        if stage==3:
-            B(0,0,-.55,25,21,.55,1)
-            for s in [-1,1]:
-                for y in [-6,6]:
-                    B(s*5,y,0,.5,7.5,4.7,0,.73)
-                for y in [-3.5,3.5]:
-                    B(s*6.6,y,0,3,.5,4.7,0,.8)
-                B(s*6.6,0,4,.46,6.8,.6,2)
-                for j in range(self.c.interior):
-                    self.jar(s*6.5,5+j*1.5,0)
-                    B(s*6.5,-5-j*1.4,0,2,.85,.65,5)
-                B(4.65*s,6,1,.12,2.6,2.5,15)
-            B(0,0,.015,4.6,15,.035,[6,5,15,1,3,5,8,3][self.p])
-            if self.p==0:
-                for side in (-1,1):
-                    for y in [-4,4]:
-                        B(side*3.8,y,0,1.4,3,1,5)
-                        self.jar(side*3.8,y,1)
-                        self.path((side*4.8,y,4),(side*2.4,y,3.3),3.6,6,False)
-            elif self.p==1:
-                for y in [-4,4]:
-                    B(0,y,5,10,.55,.5,5)
-                    for x in range(-4,5):
-                        self.face([(x,y,5),(x+.6,y,5),(x+.35,y,2.7+.6*sin(x))],11)
-                B(0,0,.06,2,11,.12,12)
-            elif self.p==2:
-                for y in range(-6,7,3):
-                    B(0,y,5,9,.65,.6,10)
-                    for sign in [-1,1]:
-                        self.path((sign*4,y,3.5),(sign*1.7,y,5),.6,15,False)
-                B(0,1,.05,2.3,4,1,10)
-                B(0,1,1.05,2.6,4.3,.36,2)
-                B(0,1,1.41,2,3.7,.21,14)
-            elif self.p==3:
-                for sign in [-1,1]:
-                    B(sign*2.8,4,3,1.6,.14,5,6)
-                    self.profile(sign*2.8,4,0,[(0,.7,15),(2,.37,0),(2.7,.01,14)],4)
-            elif self.p==4:
-                for sign in [-1,1]:
-                    self.palm(sign*2.4,2,0,5)
-                    for y in [-6,6]:
-                        B(6.7*sign,y,.74,2.2,3,.35,6)
-                self.profile(0,0,.06,[(0,1.7,3),(.6,2,14),(.61,1.8,12)])
-                self.profile(0,0,.68,[(0,.35,3),(1,.2,0),(1.36,1,14),(1.4,.93,12)])
-            elif self.p==5:
-                for sign in [-1,1]:
-                    for j in range(3):
-                        B(sign*2.9,2*j-2,0,1.6,1.8,1.8,5)
-                        self.jar(sign*2.9,2*j-2,1.8)
-                    B(sign*2.9,0,5,.7,14,.5,5)
-            elif self.p==6:
-                for sign in [-1,1]:
-                    self.palm(sign*2.5,3,0,6)
-                    B(sign*2.7,-3,.02,1.6,5,.2,8)
-                    B(sign*2.7,-3,.22,1.4,4.6,.05,12)
-                    B(sign*2.7,-.8,.27,1.4,.18,4.7,13)
-            else:
-                for y in [-4,3]:
-                    B(0,y,6,9,.4,.4,5)
-                    self.face([(-4,y,6),(4,y,6),(1,y,3)],6)
-                for sign in [-1,1]:B(sign*2.7,0,0,1,9,.55,5)
-        if stage==4:
-            for s in [-1,1]:
-                self.path((10*s,-8,0),(10*s,7,5),3.1,0)
-                self.path((6.6*s,6,5),(6.6*s,-7,10),3,0)
-        if stage==5:
-            for s in [-1,1]:
-                B(0,8.5*s,4.55,24 if s==1 else 16,3,.45,1)
-                B(6*s,0,4.55,4.6,14,.45,1)
-                B(10.4*s,0,9.58,4,20,.42,accent)
-                B(3.9*s,0,9.58,1.1,14,.42,1)
-                B(0,s*8.5,9.58,17,3,.42,1)
-                B(s*8,-10,9.6,8,1,.67,2)
-                B(12*s,0,10,.6,20,.6,2)
-                B(s*3.75,0,5,.28,12,.55,3)
-            B(0,-11.4,4.55,9,3,.45,1)
-            B(0,-13,4.55,9,.4,.49,2)
-        if stage==7:
-            for s in [-1,1]:
-                for y in [-6,0,6]:self.column(s*3.8,y,0,4.55)
-        if stage==8:
-            # screened rear annex, enter around either end
-            B(0,13,-.5,12,6,.5,15)
-            B(0,15.8,0,12,.5,4)
-            B(0,13,4,12,6,.4,1)
-            B(0,12,0,6,.5,4,10)
-            B(0,11.7,.4,3,.14,3.3,15)
-            for s in [-1,1]:
-                B(s*5.8,13,0,.4,6,4)
-                self.jar(s*2,14,0)
-            B(0,15.45,.3,4,.15,3.4,2)
-        if stage==9:
-            for s in [-1,1]:
-                for j in range(self.c.arch):
-                    B(6*s,-10.49,4.5+j*.21,4,.45,.15,14)
-                B(6.4*s,-10.52,5.3,2,.18,3,6)
-                if self.p in (0,4,7):
-                    self.path((6.4*s,-10.5,3.8),(6.4*s,-13,3),4,6,False)
-                for y in [-7,7]:
-                    self.column(s*10,y,10,3.8)
-                B(10*s,0,13.8,2.6,16,.5,2)
-                self.profile(10*s,0,14.3,[(0,1.9,4),(1,1.27,4),(1.6,.12,14)],4)
-
-    def tunnel(self,x,y,z,L):
-        self.boundaries.add(len(self.verts))
-        # ribbed, open-ended grotto
-        self.box(x,y,z-.4,8,L,.4,8)
-        prev=None
-        for i in range(7):
-            ring=[]
-            for j in range(11):
-                a=j*pi/10
-                r=self.rand.uniform(4,5)
-                ring.append((x+r*cos(a),y+L*(i/6-.5),z+6*sin(a)))
-            if prev:
-                for j in range(10):
-                    self.quad(prev[j+1],ring[j+1],ring[j],prev[j],10)
-                    outer=lambda v:(x+(v[0]-x)*1.24,v[1],z+(v[2]-z)*1.22)
-                    self.quad(*map(outer,[prev[j],ring[j],ring[j+1],prev[j+1]]),9)
-                    for q in ([prev] if i==1 else [ring] if i==6 else []):
-                        self.quad(q[j],q[j+1],outer(q[j+1]),outer(q[j]),9)
+    def loft(self,x,y,r,rows,base=None,ceiling=None):
+        """Replace a patch with a succession of cross sections on its boundary."""
+        a=x-r;b=y-r;w=2*r+1
+        rim=[(a+i,b) for i in range(w)]+[(a+w,b+i) for i in range(w)]
+        rim+=[(a+w-i,b+w) for i in range(w)]+[(a,b+w-i) for i in range(w)]
+        prev=[self.ground(i,j) if base is None else (i,j,base) for i,j in rim]
+        cx=x+.5;cy=y+.5
+        def connect(A,B,t):
+            # Stitch loops of different resolutions with no T junctions.
+            i=j=0
+            while i<len(A) or j<len(B):
+                m,n=len(A),len(B)
+                u=(2*i+1)*n;v=(2*j+1)*m
+                pts=[A[i%m]]
+                if u<=v:
+                    i+=1
+                    pts.append(A[i%m])
+                if v<=u:pts.append(B[(j+1)%n])
+                pts.append(B[j%n])
+                if v<=u:j+=1
+                self.emit(pts,t)
+        for z,radius,t in rows:
+            n=4*(self.c.geometry+1)
+            ring=[(cx+radius*cos(2*pi*i/n-3*pi/4),cy+radius*sin(2*pi*i/n-3*pi/4),z) for i in range(n)]
+            connect(prev,ring,t)
             prev=ring
-
-    def spiral(self,x,y,z,h):
-        last=None
-        for i in range(33):
-            a=tau*i/32
-            pt=(x+5*cos(a),y+5*sin(a),z+h*i/32)
-            if last:self.path(last,pt,2.7,0,False)
-            last=pt
-        self.column(x,y,z,h)
-        self.profile(x,y,z+h,[(-.5,5,2),(0,6,1)])
-        self.profile(x,y,z+h,[(0,.85,15),(5,.44,0),(6,.04,14)],4)
-
-    def special(self):
-        B=self.box
-        if self.p==0:
-            for x in [-10,10]:
-                for y in [-6,0,6]:
-                    B(x,y,0,3,4,.9,5)
-                    for s in [-1,1]:self.column(x,y+s*1.8,0,3)
-                    self.path((x*1.17,y,4),(x*.74,y,3),5,6,False)
-                    self.jar(x,y,.9)
-        elif self.p==1:
-            for x,y,h in self.high[:2]+self.high[-1:]:
-                self.tunnel(x,y,h,13)
-                for s in [-1,1]:
-                    self.rock(x+s*7,y,h+6,3.6)
-        elif self.p==2:
-            self.tunnel(0,-8,0,17)
-            for x in [-7,7]:
-                for y in [-6,0,6]:
-                    B(x,y,0,2.6,4,1,10)
-                    B(x,y,1,2.8,4.3,.35,2)
-                    B(x,y,1.35,2,3.6,.4,15)
-        elif self.p==3:
-            for x in range(-21,16,6):
-                self.column(x,11,-3,13)
-                B(x,11,10,6,3,.7,2)
-                B(x,11,10.7,6,2,.1,12)
-                for s in [-1,1]:B(x,11+s*1.25,10.7,6,.5,.5)
-        elif self.p==4:
-            for s in [-1,1]:
-                B(6*s,0,.06,3.5,15,.12,12)
-                for y in [-8,8]:
-                    B(6*s,y,0,4,1,.65,3)
-                    self.palm(6*s,y,.65,5)
-                for x in [4,8]:B(x*s,0,0,.5,16,.4,14)
-        elif self.p==5:
-            for x,y,h in self.high[1:4]:
-                self.profile(x,y,h,[(0,3.6,15),(1,3.5,2),(10,3.5,0),(11,3.7,2),(12,3.7,4),(15,1,4),(15.4,1,14)])
-                for j in range(8):
-                    a=j*pi/4
-                    self.column(x+3.6*cos(a),y+3.6*sin(a),h,11)
-        elif self.p==6:
-            for x,y,h in self.high[-2:]:
-                for j in [-1,1]:self.palm(x+j*5,y,h,7)
-            self.tunnel(0,-9,0,14)
+        if ceiling is not None:connect(prev,[(i,j,ceiling) for i,j in rim],14)
         else:
-            self.profile(-31,14,7,[(0,4,0),(5,3,4),(10,2.5,0),(14,2,4),(15,3,2),(18,2,14),(18.4,3,3),(21,.15,4)])
-            for y in [-8,6]:
-                B(-16,y,-.55,15,3,.6,5)
-                self.profile(-18,y-4,-1,[(0,1,5),(1.6,2.3,5),(1.75,2.3,14)],8)
-                B(-18,y-4,.7,.2,.2,5,5)
-                self.face([(-18,y-4,5.7),(-18,y-4,1.7),(-14,y-4,2)],6)
+            for i,v in enumerate(prev):self.emit([prev[i-1],v,(cx,cy,z)],t)
+
+    def landmark(self,x,y,kind,r):
+        rows={
+            'silo':[(0,2,0),(.55,2,2),(1,1.82,14),(5,1.82,0),(10,1.82,0),(11,1.94,2),(12,1.94,4),(16,.52,4),(16.4,.52,14)],
+            'beacon':[(0,2,0),(6,1.65,0),(11,1.4,4),(17,1.1,0),(18,1.7,2),(18.5,1.7,14),(19,1,3),(22,1,14),(22.6,1.6,3),(26,.1,4)],
+            'spire':[(0,1,0),(.7,1,15),(1,.64,14),(8,.42,0),(9,.42,2),(11,.05,14)],
+            'tree':[(0,.85,8),(.8,.48,5),(5,.2,5),(6,.36,5),(5.2,1.25,11),(6.5,1.4,11),(8,.68,11),(8.4,.15,11)],
+            'shrine':[(0,1.25,10),(1,1.25,2),(1.3,.94,14),(5,.8,15),(6,1.3,2),(7,1.3,10),(9,.25,14)],
+            'lotus':[(0,1,1),(.45,.78,15),(1,.44,14),(5,.32,0),(5.4,.43,3),(6.4,1.05,3),(6.65,1.1,14),(7,.55,2),(8,.08,14)],
+            'fountain':[(0,1.2,1),(.9,1.44,3),(1,1.44,14),(1,1.28,14),(.78,1.2,3),(.78,.33,12),(2.5,.23,0),(3,.94,3),(3.25,.94,14),(3.25,.2,12),(4.6,.09,14)]
+        }[kind]
+        if kind=='tree':
+            rows=rows[:4]+[(5.6+.18*i,1.32-.09*i,11) for i in range(self.c.decor)]+rows[5:]
+        if kind!='tree':
+            rows[1:1]=[(.08+.06*i,rows[0][1]-.04*(i%2),14 if i%2 else 2)
+                       for i in range(self.c.decor)]
+        self.loft(x,y,r,rows)
 
     def stage(self,k):
-        self.boundaries=set()
-        self.verts,self.faces,self.uv,self.colors=[],[],[],[]
-        for pos in self.halls:
-            self.origin=pos
-            self.hall(k)
-        self.origin=(0,0,0)
-        if k==0:
-            for x,y,z in self.halls:self.rock(x,y,z-.54,17)
-            for x,y,r in self.low:self.rock(x,y,0,r)
-            for a in self.high:self.rock(*a,8)
-        if k==1:
-            count=18+4*self.c.terrain
-            for i in range(count):
-                a=tau*i/count
-                if self.p==7 and sin(a)<-.2:continue
-                r=55+4*sin(5*a)
-                h=7+6*sin(3*a)+self.rand.uniform(2,9)
-                X,Y=r*cos(a),r*sin(a)
-                R=self.rand.uniform(9,15)
-                self.profile(X,Y,0,[(-6,R*1.4,9),(h*.3,R,9),(h*.52,R*1.08,9),(h*.55,R*.81,8),(h*.8,R*.74,9),(h,R*.45,9),(h+.5,R*.38,8)],8+self.c.terrain,.28)
-                if self.p in (1,2,6):
-                    self.rock(r*cos(a),r*sin(a),h+10,7)
-            x,y,z=self.high[0]
-            if self.p not in (1,7):self.tunnel(x,y,z,10)
-        if k==4:
-            for x,y,z in self.halls:
-                self.path((x,y-10.5,z),(x,y-15,z+.06),5)
-                self.path((x,y-15,z+.06),(0,0,.04),5)
-            for x,y,z in sorted(self.high,key=lambda a:a[2])[:2]:
-                self.path((x*.19,y*.19,.08),(x,y,z+.07),4)
-        if k==6:
-            for a,b in zip(self.high,self.high[1:]):
-                self.path(a,b,3.7,5 if self.p in (1,7) else 1)
-                for u in [.28,.72]:
-                    x,y,z=[i+(j-i)*u for i,j in zip(a,b)]
-                    self.column(x,y,-5,z+4.55)
-            for x,y,z in self.halls:
-                a=min(self.high,key=lambda v:hypot(v[0]-x,v[1]-y))
-                self.path((x,y-12,5+z),(x,y-16,5+z),3.5)
-                self.path((x,y-16,5+z),a,3.5)
-            x,y,z=self.high[-1]
-            self.spiral(x,y,z,7)
-        if k==7:
-            if self.p not in (2,6):self.fountain(0,0,.04)
-            for x,y,z in self.high[1:2]:
-                for s in [-1,1]:
-                    self.column(x+s*4,y,z,5)
-                self.box(x,y,z+5,10,2,.65,2)
-        if k==9:self.special()
+        first=len(self.faces)
+        if k<6:
+            bounds=(-26,-17,-8,1,10,19,26)
+            self.terrain(*bounds[k:k+2])
+        if k==6:self.walls(0,4)
+        if k==7:self.walls(4,8)
+        if k==8:self.walls(0,4,True)
+        if k==9:
+            for a in self.ramps:self.incline(*a)
+            self.incline(self.g,0,-21)
         if k==10:
-            for x,y,z in self.high+self.halls:
-                for i in range(self.c.decor):
-                    a=i*2.4+.6
-                    X,Y=x+6*cos(a),y+6*sin(a)
-                    if (x,y,z) in self.halls:X=x+14*cos(a);Y=y+14*sin(a)
-                    if self.p==2:self.jar(X,Y,z)
-                    else:self.palm(X,Y,z,self.rand.uniform(4,7))
-            for x,y,r in self.low:
-                for j in range(5*self.c.decor):
-                    a=tau*j/(5*self.c.decor)
-                    X,Y=x+.85*r*cos(a),y+.85*r*sin(a)
-                    for i in range(5):
-                        self.face([(X-.21,Y,0),(X+.21,Y,0),(X+cos(i*2),Y+sin(i*2),self.rand.uniform(.4,1.35))],11)
+            for x,y in self.pillars:
+                self.loft(x,y,0,[(0,.44,0),(.42,.44,15),(.58,.29,14),(3.5,.22,0),(3.7,.24,14),(4.22,.46,3),(4.38,.46,2)],0,4.5)
+            for x,y in sorted(self.finials):
+                height=[5,3,8,7,5,4,6,8][self.c.index] if abs(x)>5 else 3
+                self.loft(x,y,0,[(10,.44,1),(10.5,.44,2),(10.7,1.1,14),
+                     (10+height,.75,0),(10.6+height,1.1,3),(10.9+height,1.1,14),
+                     (13+height,.07,self.site.trim)],10)
         if k==11:
-            self.quad((-68,-68,self.water),(68,-68,self.water),(68,68,self.water),(-68,68,self.water),12)
-            if self.p in (1,3,6):
-                for x,y,z in self.high[-2:]:
-                    a=atan2(-y,-x)
-                    def v(r,s,h):return (x+r*cos(a)-s*sin(a),y+r*sin(a)+s*cos(a),h)
-                    for r,h,R,H in [(4,z+.08,9,z+.08),(9,z+.08,11,self.water+.05)]:
-                        self.quad(v(r,-3,h),v(r,3,h),v(R,3,H),v(R,-3,H),13)
-        if self.faces:
-            # Share exact positions only inside one construction primitive.
-            local={}
-            vertices=[]
-            polygons=[]
-            for face in self.faces:
-                if face[0] in self.boundaries:local.clear()
-                ids=[]
-                for idx in face:
-                    point=self.verts[idx]
-                    if point not in local:
-                        local[point]=len(vertices)
-                        vertices.append(point)
-                    ids.append(local[point])
-                polygons.append(tuple(ids))
-            part=(stages[k],vertices,polygons,self.uv,self.colors)
-            self.parts.append(part)
-            self.temp.append(self.mesh([part],False))
+            for args in self.features:self.landmark(*args)
+        group=self.faces[first:]
+        self.groups.append(group)
+        if not self.temp:self.temp.append(self.mesh(self.faces,self.c.preset,False))
+        else:self.mesh(self.faces,self.c.preset,False,self.temp[0])
 
-    def mesh(self,parts,finished):
-        verts=[];faces=[];uv=[];colors=[]
-        for name,v,f,u,c in parts:
-            off=len(verts)
-            faces.extend(tuple(i+off for i in face) for face in f)
-            verts.extend(v);uv.extend(u);colors.extend(c)
-        name='DragonForge • '+(self.c.preset if len(parts)>1 else parts[0][0])
-        m=bpy.data.meshes.new(name)
-        m.from_pydata(verts,[],faces)
+    def position(self,v):
+        x,y,z=v
+        # Bend the entire floor plan, including its foundations, together.
+        # The shear is invertible and preserves the height of every threshold.
+        curve=(.018,-.024,0,.014,-.019,0,.023,-.012)[self.c.index]
+        if abs(x)>10:
+            bend=100+20*(abs(x)-10)
+        else:bend=x*x
+        y+=curve*bend
+        scale=self.c.scale
+        return (2*x*scale,2*y*scale,z*scale)
+
+    def mesh(self,group,label,finish,preview=None):
+        indices={};faces=[];uv=[];colors=[]
+        for poly,t in group:
+            faces.append([indices.setdefault(v,len(indices)) for v in poly])
+            if not finish:continue
+            a,b,c=map(Vector,poly[:3])
+            normal=(b-a).cross(c-a).normalized()
+            sun=max(0,normal.dot(Vector((-.48,-.57,.66))))
+            for (x,y,z),(u,v) in zip(poly,[(0,0),(1,0),(.5 if len(poly)==3 else 1,1),(0,1)]):
+                uv.extend(((72*(t%4)+4.5+63*u)/288,(72*(t//4)+4.5+63*v)/288))
+                power=self.c.bright*max(.48,min(1,.8+.035*z))
+                if -10<x<10 and 3<y<19 and z<9.6:power*=.73
+                if self.c.index in (1,2):power*=.8
+                colors.extend((power*(.51+.68*sun),power*(.59+.49*sun),power*(.79+.23*sun),1))
+        name='DragonForge • '+label
+        if preview:
+            m=preview.data
+            m.clear_geometry()
+        else:m=bpy.data.meshes.new(name)
+        m.from_pydata([self.position(point) for point in indices],[],faces)
         m.update()
-        if finished:
+        if finish:
             m.uv_layers.new().data.foreach_set('uv',uv)
             m.color_attributes.new('Light','BYTE_COLOR','CORNER').data.foreach_set('color',colors)
             m.materials.append(self.mat)
-            m.validate()
+            if m.validate():raise ValueError('Invalid surface topology')
+        if preview:return preview
         obj=bpy.data.objects.new(name,m)
         bpy.context.scene.collection.objects.link(obj)
         return obj
@@ -496,25 +325,19 @@ class Builder:
             yield stages[k]
         self.mat=material(self.c)
         yield stages[12]
-        for ob,part in zip(self.temp,self.parts):
-            ob.data.uv_layers.new().data.foreach_set('uv',part[3])
-            ob.data.materials.append(self.mat)
+        batches={}
+        if self.c.mode=='ONE':batches[self.c.preset]=self.faces
+        elif self.c.mode=='SOURCE':
+            batches={stages[i]:group for i,group in enumerate(self.groups) if group}
+        else:
+            for poly,t in self.faces:
+                key=str(tuple(int(v//16) for v in poly[0][:2]))
+                batches.setdefault(key,[]).append((poly,t))
         yield stages[13]
-        for ob,part in zip(self.temp,self.parts):
-            ob.data.color_attributes.new('Light','BYTE_COLOR','CORNER').data.foreach_set('color',part[4])
-        yield stages[14]
-        if self.c.mode!='SOURCE':
-            if self.c.mode=='ONE':self.mesh(self.parts,True)
-            else:
-                chunks={}
-                for name,v,f,u,c in self.parts:
-                    loop=0
-                    for face in f:
-                        key=tuple(int(v[face[0]][i]//(32*self.c.scale)) for i in range(2))
-                        label,V,F,U,C=chunks.setdefault(key,(str(key),[],[],[],[]))
-                        F.append(tuple(range(len(V),len(V)+len(face))))
-                        for j in face:
-                            V.append(v[j]);U.extend(u[2*loop:2*loop+2]);C.extend(c[4*loop:4*loop+4]);loop+=1
-                for part in chunks.values():self.mesh([part],True)
+        if self.c.mode=='ONE':
+            self.mesh(self.faces,self.c.preset,True,self.temp[0])
+        else:
             self.clear()
-        else:self.temp.clear()
+            for name,group in batches.items():self.temp.append(self.mesh(group,name,True))
+        yield stages[14]
+        self.temp.clear()

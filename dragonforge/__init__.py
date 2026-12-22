@@ -8,13 +8,13 @@ class DFSettings(bpy.types.PropertyGroup):
     seed:IntProperty(name='Seed',default=17,min=0)
     scale:FloatProperty(name='Level scale',default=1,min=.05,max=20)
     geometry:IntProperty(name='Geometry',default=2,min=1,max=4)
-    arch:IntProperty(name='Architectural trim',default=2,min=1,max=4)
-    interior:IntProperty(name='Interior furnishings',default=2,min=1,max=3)
+    arch:IntProperty(name='Roof ornament',default=2,min=1,max=4)
+    interior:IntProperty(name='Interior patterns',default=2,min=1,max=3)
     terrain:IntProperty(name='Terrain',default=2,min=1,max=4)
     decor:IntProperty(name='Vegetation and props',default=2,min=1,max=4)
     resolution:EnumProperty(name='Atlas',items=[(str(i),str(i),'') for i in (288,576,1152)],default='576')
     bright:FloatProperty(name='Vertex illumination',default=1.15,min=.2,max=2)
-    mode:EnumProperty(name='Output',items=[('ONE','Consolidated',''),('GRID','Spatial chunks',''),('SOURCE','Editable by stage','')])
+    mode:EnumProperty(name='Output',items=[('ONE','Continuous level',''),('GRID','Spatial chunks',''),('SOURCE','Editable by stage','')])
 
 active=None
 class DFGenerate(bpy.types.Operator):
