@@ -176,11 +176,27 @@ def paint(p,seed):
             stroke(hedge,X,Y,3,5,tilt,g*.3,.82)
             stroke(hedge,X,Y+2,2,4,tilt,g*rng.uniform(.6,1.15),.9)
         put(8,hedge)
+    if p in (0,4):
+        # A complete recessed arch per bay, repeated only along the wall.
+        u=abs(x-31.5)
+        arch=35+np.sqrt(np.maximum(0,24**2-u*u))
+        glass=light(t*.47+d*.43,.77+.22*sin(x-y)+.48*(abs(x-y-6)<3))
+        lead=(u<1.5)|(abs(y-34)<1.5)|(abs(u-14)<1)
+        frame=(abs(y-arch)<2)|(abs(u-24)<2)|(abs(y-6)<2)
+        pane=mix(lead,gold*.75,glass)
+        put(15,mix(frame,gold,mix((y<arch)&(u<24)&(y>6),pane,light(s,.77+.1*sin(x)))))
+    if p==0:
+        u,v=abs(x-31.5),abs(y-31.5)
+        seam=np.minimum(abs(u-16),abs(v-16))
+        floor=light(s*.85+t*.11,.93+.04*sin(x+y)+.05*sin(2*x-y))
+        put(16,mix(u+v<7,t,mix(seam<1,d*.92,floor)))
+    if p==1:
+        put(9,light(d*.62+g*.31,.87+.13*sin(x+3*y)+.14*sin(3*x+3*sin(y))+.17*(band<2)))
     return tiles
 
 # Three whole repeats inside each padded slot allow faces to cross a repeat
 # without sampling the neighbouring material or requiring shader UV wrapping.
-trim={2,17}
+trim={2,17,15}
 repeat={0,3,4,5,7,8,9,10,12,13,16,19,23}
 
 def material(cfg):

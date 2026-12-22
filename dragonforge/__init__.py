@@ -10,7 +10,7 @@ import sys
 def _load_modules():
     invalidate_caches()
     for name in ('art', 'mapping', 'perimeter', 'hotel', 'journey', 'layouts', 'architecture',
-                 'sections', 'landscape', 'districts', 'traversal', 'landmarks', 'build'):
+                 'sections', 'landscape', 'districts', 'traversal', 'landmarks', 'places', 'build'):
         qualified = f'{__package__}.{name}'
         cached = sys.modules.get(qualified)
         globals()[name] = reload(cached) if cached is not None else import_module(qualified)
@@ -49,6 +49,7 @@ class DFSettings(bpy.types.PropertyGroup):
     interior:IntProperty(name='Interior detail',default=2,min=1,max=3)
     terrain:IntProperty(name='Terrain',default=2,min=1,max=4)
     distortion:FloatProperty(name='Distortion',subtype='PERCENTAGE',min=0,max=100,default=10,description='Local rock and shoreline irregularity. Architecture stays fixed')
+    jump_height:FloatProperty(name='Jump height',default=1.1,min=.5,max=3)
     jump:FloatProperty(name="Jump range",default=3.5,min=2,max=6,description="Assumed horizontal jump in unscaled level units")
     grade:FloatProperty(name="Ramp grade limit",default=.28,min=.14,max=.4)
     decor:IntProperty(name='Vegetation and props',default=2,min=1,max=4)
@@ -56,8 +57,8 @@ class DFSettings(bpy.types.PropertyGroup):
     bright:FloatProperty(name='Vertex illumination',default=1.15,min=.2,max=2)
     finish_view:EnumProperty(name='Final view',items=[
         ('OVERVIEW','Overview','See the whole level'),
-        ('START','Arrival','Look up at the destination from the starting landing'),
-        ('RETURN','Overlook','Look back toward the start from the upper terrace')],
+        ('START','Arrival','View the level from its approach'),
+        ('RETURN','Overlook','Look back toward the approach')],
         default='OVERVIEW')
     mode:EnumProperty(name='Output',items=[('ONE','Continuous level',''),('GRID','Spatial chunks',''),('SOURCE','Editable by stage','')])
 
@@ -123,7 +124,7 @@ class DFGenerate(bpy.types.Operator):
                 view.view_location=goal
                 view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.12.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.13.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -168,7 +169,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.12.0'
+    bl_label='DragonForge 0.13.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
@@ -181,10 +182,13 @@ class DFPanel(bpy.types.Panel):
             l.operator('dragonforge.control',text='Resume' if active.paused else 'Pause').stop=False
             l.operator('dragonforge.control',text='Cancel').stop=True
         else:
-            for k in DFSettings.__annotations__:l.prop(c.scene.dragonforge,k)
-            if c.scene.dragonforge.preset=="Hotel Gardens":
-                from .hotel import estate
-                l.label(text=estate(c.scene.dragonforge)[0], icon="HOME")
+            settings=c.scene.dragonforge
+            grounded=settings.preset in ('Mall','Hotel Gardens','Swamp Tomb')
+            for k in DFSettings.__annotations__:
+                if grounded and k in ('arch','interior','terrain','decor'):continue
+                if not grounded and k=='jump_height':continue
+                if settings.preset=='Mall' and k=='distortion':continue
+                l.prop(settings,k)
             l.operator('dragonforge.generate',text='GENERATE COMPLETE TEXTURED LEVEL')
 
             if _user_repository(c):

@@ -15,6 +15,17 @@ def route_checks(tree,builder):
         u,v=(Vector(builder.position(pt)) for pt in (a,b))
         assert tree.ray_cast(u,v-u,(v-u).length)[0] is None,(a,b)
     from math import hypot
+    if builder.site:
+        assert len(builder.ports)==2*len(builder.site[1])
+        assert builder.jumps
+        for a,b in builder.jumps:
+            assert hypot(a[0]-b[0],a[1]-b[1])<=getattr(builder.c,'jump',3.5)
+            assert abs(a[2]-b[2])<=getattr(builder.c,'jump_height',1.1)
+            clear(tuple(v+(.8 if k==2 else 0) for k,v in enumerate(a)),
+                  tuple(v+(.8 if k==2 else 0) for k,v in enumerate(b)))
+        for route in builder.routes:
+            for a,b in zip(route,route[1:]):clear(a,b)
+        return
     assert len(builder.ports)==2*(len(builder.design[1])+2)
     assert builder.jumps and max(builder.slopes)<=getattr(builder.c,'grade',.28)
     clear(*builder.overlook)
@@ -92,16 +103,18 @@ if "--hotel" in sys.argv:cases=[(2,k,1) for k in range(5)]
 if "--extended" in sys.argv:cases.extend([(1,0,.05),(3,42,1.5),(4,683,20)])
 for detail,seed,scale in cases:
     for i,name in enumerate(names):
+        if "--places" in sys.argv and i not in (0,1,4):continue
         if "--hotel" in sys.argv and i!=4:continue
         cfg=SimpleNamespace(index=i,preset=name,seed=seed,scale=scale,geometry=detail,
                             arch=detail,interior=min(detail,3),terrain=detail,decor=detail,
                             bright=1.15,res=288,mode='ONE',distortion=10)
         builder=Builder(cfg)
-        signature=repr(builder.plan)
+        signature=repr(builder.site if builder.site else builder.plan)
         assert signature not in seen_layouts
         seen_layouts.add(signature)
         again=Builder(cfg)
-        assert (builder.plan,builder.design[3])==(again.plan,again.design[3])
+        if builder.site:assert builder.site==again.site
+        else:assert (builder.plan,builder.design[3])==(again.plan,again.design[3])
         before=set(bpy.context.scene.objects)
         for stage in builder.run():
             assert len(set(bpy.context.scene.objects)-before)==(0 if stage=="Painting atlas" else 1)
@@ -110,18 +123,16 @@ for detail,seed,scale in cases:
         verify(obj.data,builder)
         bpy.data.objects.remove(obj,do_unlink=True)
 
-# Both extremes change terrain and keep every room vertex fixed.
-from dragonforge.sections import room
-for i in (0,4):
-    for amount in (0,100):
-        cfg=SimpleNamespace(index=i,preset=names[i],seed=42,scale=1,geometry=2,
-            arch=2,interior=2,terrain=2,decor=2,bright=1.15,res=864,mode='ONE',distortion=amount)
+
+# Local distortion may affect natural contours but never stretch architecture.
+from dragonforge.places import outline
+for index in (0,1,4):
+    cfg=SimpleNamespace(index=index,preset=names[index],seed=42,distortion=0)
+    def contours():
         b=Builder(cfg)
-        for pt,kind in b.plan[0].items():room(b,pt,kind)
-        if amount==0:fixed,coast=b.faces,b.plan[4]
-        else:assert fixed==b.faces and coast!=b.plan[4]
-        b=Builder(cfg)
-        list(b.run())
-        verify(b.results[0].data,b)
-        bpy.data.objects.remove(b.results[0],do_unlink=True)
-        print(names[i],amount,'%',flush=True)
+        return {room: outline(b,room) for room in b.site[0]}
+    fixed=contours()
+    cfg.distortion=100
+    for room,path in contours().items():
+        natural=room[0] in ('marsh','grotto','orchard','terrace')
+        assert (path!=fixed[room])==natural

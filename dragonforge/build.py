@@ -20,8 +20,22 @@ class Builder:
         self.temp=[];self.results=[]
         self.faces=[];self.groups=[];self.layers=[]
         self.mat=None
-        self.plan,path=draw(c)
-        self.design=(*design(c),path)
+        self.labels=list(stages)
+        self.site=None
+        self.roof_faces=set()
+        if c.index in (0,1,4):
+            from .places import site
+            self.site=site(c)
+            for n,(name,*_) in enumerate(self.site[0]):
+                self.labels[n]=f'{name.title()} {n+1}'
+            for n in range(len(self.site[0]),12):
+                self.labels[n]='Passages' if n==len(self.site[0]) else 'Finishing surfaces'
+            self.jumps=[]
+            self.landings=[]
+            self.overlook=((-11,-17,1.25),(0,10,4)) if c.index==0 else ((-15,-16,1.25),(0,10,4))
+        else:
+            self.plan,path=draw(c)
+            self.design=(*design(c),path)
         self.ports={}
         self.charts={}
         self.routes=[]
@@ -30,6 +44,10 @@ class Builder:
         self.rng=Random(c.seed*17+c.index)
 
     def emit(self,points,t,uv=None):
+        if self.site and t==21 and self.c.index in (0,4):
+            t=15
+        if self.site and t in (12,19) and len({v[2] for v in points})==1:
+            uv=[(x/8,y/8) for x,y,_ in points]
         if uv is not None:self.charts[tuple(points)]=uv
         self.faces.append((tuple(points),t))
 
@@ -38,6 +56,18 @@ class Builder:
 
     def stage(self,k):
         first=len(self.faces)
+        if self.site:
+            from .places import construct
+            construct(self,k)
+        else:self.legacy_stage(k)
+        group=self.faces[first:]
+        self.groups.append(group)
+        self.layers.append(self.attributes(group))
+        if not group:return
+        if not self.temp:self.temp.append(self.mesh(self.faces,self.c.preset,False))
+        else:self.mesh(self.faces,self.c.preset,False,self.temp[0])
+
+    def legacy_stage(self,k):
         rooms=self.plan[0]
         if k==0:main(self)
         elif k==1:highroad(self)
@@ -51,13 +81,6 @@ class Builder:
             banks(self)
             grove(self)
         else:ground(self)
-        group=self.faces[first:]
-        self.groups.append(group)
-        self.layers.append(self.attributes(group))
-        if not group:return
-        if not self.temp:self.temp.append(self.mesh(self.faces,self.c.preset,False))
-        else:self.mesh(self.faces,self.c.preset,False,self.temp[0])
-
     def bake_shadows(self):
         """Sample the assembled level before splitting any optional chunks."""
         from mathutils.bvhtree import BVHTree
@@ -169,11 +192,11 @@ class Builder:
         yield stages[12]
         for k in range(12):
             self.stage(k)
-            yield stages[k]
+            yield self.labels[k]
         batches={}
         if self.c.mode=='ONE':batches[self.c.preset]=self.faces
         elif self.c.mode=='SOURCE':
-            batches={stages[i]:group for i,group in enumerate(self.groups) if group}
+            batches={self.labels[i]:group for i,group in enumerate(self.groups) if group}
         else:
             for poly,t in self.faces:
                 key=str(tuple(int(v//16) for v in poly[0][:2]))

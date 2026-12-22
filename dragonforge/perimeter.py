@@ -61,7 +61,7 @@ def bridge(b,a,d,style,rng,mode):
             if i==0:return p
             if i==steps:return q
             h,k,w=between(p,q,t)
-            return (h-(Y-y)*bend*offset/length,k+(X-x)*bend*offset/length,w+offset*1.15)
+            return (h-(Y-y)*bend*offset/length,k+(X-x)*bend*offset/length,w+offset*(min(1.15,length*.032) if getattr(b,"site",None) else 1.15))
         A,B=sweep(l,u),sweep(r,v)
         if offset:
             # Widen normal to the route, keeping the side slopes outside the lane.

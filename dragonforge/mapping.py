@@ -31,7 +31,7 @@ def pack(poly,t,normal,hint):
             coords=[(1,0),(1,1),(0,1),(0,0)]
         return coords
     if hint is None:
-        size=8 if t in (0,3,4,10,16) else 10
+        size=4 if t==15 else 8 if t in (0,3,4,10,16) else 10
         def project(p):
             x,y,z=p
             if axis==2:return x/size,y/size

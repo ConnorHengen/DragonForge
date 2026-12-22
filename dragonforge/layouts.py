@@ -6,7 +6,7 @@ from .journey import reserves,circuit
 # Floor plan, site offset, terrace heights, landscape, silhouette harmonics.
 plans={
 'Mall':('GDG/.D.',0,17,(2,5,1),'plaza',3),
-'Swamp Caves':('.T./TCT',-7,18,(1,2,4),'marsh',5),
+'Swamp Tomb':('.T./TCT',-7,18,(1,2,4),'marsh',5),
 'Crypts':('C.C/CTC/.C.',0,9,(5,2,3),'ruin',4),
 'Valley':('PG/PP',3,18,(7,4,9),'ridge',3),
 'Hotel Gardens':('HLH/H.H',0,16,(3,5,2),'garden',4),
