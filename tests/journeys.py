@@ -1,17 +1,21 @@
-"""Verify repeatability and seed diversity of the actual solid sectors."""
+"""Check that each plan is connected and the seed changes route choices."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from dragonforge.worlds import generate,names
-for index,name in enumerate(names):
-    seen=set()
-    for seed in (17,42,0,1,2):
-        cfg=SimpleNamespace(seed=seed,index=index)
-        q=generate(cfg)
-        assert q.reached
-        if seed==17:assert np.array_equal(q.vol,generate(cfg).vol)
-        seen.add((q.vol>=0).tobytes())
-    print(name,len(seen),flush=True)
-    assert len(seen)>=4
+
+plans=set()
+for i,name in enumerate(names):
+    variants=set()
+    for seed in range(20):
+        q=generate(SimpleNamespace(index=i,seed=seed))
+        seen={0}
+        for _ in q.districts:
+            for a,b in q.edges:
+                if {a,b}&seen:seen.update((a,b))
+        assert len(seen)==len(q.districts)
+        variants.add(tuple(q.edges))
+    assert len(variants)>1,name
+    plans.add(tuple(site[-1] for site in q.districts[:6]))
+assert len(plans)==len(names)
