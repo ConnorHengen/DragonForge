@@ -37,7 +37,19 @@ def verify(mesh,builder):
     assert not mesh.validate()
     assert len(mesh.loops)==len(mesh.uv_layers.active.data)==len(mesh.color_attributes['Light'].data)
     assert all(0<=c<=1 for uv in mesh.uv_layers.active.data for c in uv.uv)
-    assert mesh.materials[0].node_tree.nodes.get('Image Texture').image.packed_file
+    assert len(mesh.materials)==1
+    nodes=mesh.materials[0].node_tree.nodes
+    assert nodes.active.image.packed_file and nodes.active.interpolation=='Closest'
+    import numpy as np
+    uv=np.empty(len(mesh.loops)*2,np.float32)
+    mesh.uv_layers.active.data.foreach_get('uv',uv)
+    assert all(len(face.vertices)==3 and face.material_index==0 for face in mesh.polygons)
+    uv=uv.reshape(-1,3,2)*[4,8]
+    assert (np.floor(uv)==np.floor(uv[:,:1,:])).all()
+    assert (uv%1>=4/72).all() and (uv%1<=68/72).all()
+    u,v=(uv[:,1]-uv[:,0]),(uv[:,2]-uv[:,0])
+    assert (np.abs(u[:,0]*v[:,1]-u[:,1]*v[:,0])>1e-8).all()
+    assert len(mesh.uv_layers)==1 and len(mesh.color_attributes)==1
     bm=bmesh.new()
     bm.from_mesh(mesh)
     assert all(v.is_manifold for v in bm.verts)
@@ -67,7 +79,7 @@ for detail,seed,scale in [(2,17,1),(1,0,.05),(3,42,1.5),(4,683,20)]:
         builder=Builder(cfg)
         before=set(bpy.context.scene.objects)
         for stage in builder.run():
-            assert len(set(bpy.context.scene.objects)-before)==1
+            assert len(set(bpy.context.scene.objects)-before)==(0 if stage=="Painting atlas" else 1)
         obj,=set(bpy.context.scene.objects)-before
         print(name,detail,len(obj.data.polygons),flush=True)
         verify(obj.data,builder)

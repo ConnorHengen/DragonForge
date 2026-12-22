@@ -1,9 +1,37 @@
 import bpy
 from bpy.props import IntProperty,FloatProperty,EnumProperty,PointerProperty
 from types import SimpleNamespace
+from mathutils import Vector
+from importlib import reload
+from . import layouts,art,sections,perimeter,build
+
+# Blender can keep previous package submodules in memory across ZIP upgrades.
+for component in (layouts,art,sections,perimeter,build):
+    reload(component)
 from .build import Builder,names,stages
 
+
+def previous_output(ob):
+    if ob.type!='MESH' or not ob.name.startswith('DragonForge • '):return False
+    m=ob.data
+    return bool(m.color_attributes.get('Light') and len(m.materials)==1 and
+                m.materials[0] and m.materials[0].name.startswith('DragonForge • '))
+
+
+def show_atlas(space,scale):
+    space.shading.type='MATERIAL'
+    space.clip_end=max(space.clip_end,600*scale)
+    space.clip_start=min(space.clip_start,.1*scale)
+    view=space.region_3d
+    view.view_perspective='PERSP'
+    view.view_rotation=Vector((-34,79,-54)).to_track_quat('-Z','Y')
+    view.view_location=(0,0,8*scale)
+    view.view_distance=130*scale
+
+
 class DFSettings(bpy.types.PropertyGroup):
+    hide_previous:bpy.props.BoolProperty(name='Hide previous levels in viewport',default=True,
+        description='Keep earlier DragonForge output in the file and hide it in this view layer')
     preset:EnumProperty(name='Level preset',items=[(n,n,'') for n in names])
     seed:IntProperty(name='Seed',default=17,min=0)
     scale:FloatProperty(name='Level scale',default=1,min=.05,max=20)
@@ -33,10 +61,11 @@ class DFGenerate(bpy.types.Operator):
         self.steps=self.build.run()
         self.paused=self.stop=False
         self.status='Starting'
-        if c.area and c.area.type=='VIEW_3D':
-            view=c.space_data.region_3d
-            view.view_location=(0,0,4*cfg.scale)
-            view.view_distance=90*cfg.scale
+        self.old=[ob for ob in c.view_layer.objects if cfg.hide_previous and previous_output(ob)]
+        self.area=c.area if c.area and c.area.type=='VIEW_3D' else None
+        self.progress=0
+        if self.area:
+            show_atlas(c.space_data,cfg.scale)
         self.scene=c.scene
         self.timer=c.window_manager.event_timer_add(.18,window=c.window)
         c.window_manager.modal_handler_add(self)
@@ -56,10 +85,18 @@ class DFGenerate(bpy.types.Operator):
             if area.type=='VIEW_3D':area.tag_redraw()
         try:
             stage=next(self.steps)
-            self.status=f'{stages.index(stage)+1}/16  {stage}'
+            self.progress+=1
+            self.status=f'{self.progress}/16  {stage}'
         except StopIteration:
             self.cancel(c)
-            self.report({'INFO'},'DragonForge level generated')
+            for ob in self.old:
+                if ob and ob.name in c.view_layer.objects:ob.hide_set(True)
+            for ob in c.selected_objects:ob.select_set(False)
+            for ob in self.build.results:
+                ob.select_set(True)
+            c.view_layer.objects.active=self.build.results[0]
+            count=sum(len(ob.data.polygons) for ob in self.build.results)
+            self.report({'INFO'},f'DragonForge 0.4.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -78,7 +115,7 @@ class DFControl(bpy.types.Operator):
         return {'FINISHED'}
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge'
+    bl_label='DragonForge 0.4.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'

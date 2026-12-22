@@ -109,6 +109,8 @@ def material(cfg):
     tex=new('TexImage',-650)
     tex.image=im
     tex.interpolation='Closest'
+    nodes.active=tex
+    tex.select=True
     col=new('VertexColor',-600,-330)
     col.layer_name='Light'
     mul=new('MixRGB',-280)
