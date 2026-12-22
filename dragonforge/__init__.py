@@ -3,10 +3,10 @@ from bpy.props import IntProperty,FloatProperty,EnumProperty,PointerProperty
 from types import SimpleNamespace
 from mathutils import Vector
 from importlib import reload
-from . import layouts,art,sections,perimeter,build
+from . import perimeter,layouts,art,sections,build
 
 # Blender can keep previous package submodules in memory across ZIP upgrades.
-for component in (layouts,art,sections,perimeter,build):
+for component in (perimeter,layouts,art,sections,build):
     reload(component)
 from .build import Builder,names,stages
 
@@ -36,8 +36,8 @@ class DFSettings(bpy.types.PropertyGroup):
     seed:IntProperty(name='Seed',default=17,min=0)
     scale:FloatProperty(name='Level scale',default=1,min=.05,max=20)
     geometry:IntProperty(name='Geometry',default=2,min=1,max=4)
-    arch:IntProperty(name='Roof ornament',default=2,min=1,max=4)
-    interior:IntProperty(name='Interior patterns',default=2,min=1,max=3)
+    arch:IntProperty(name='Architectural detail',default=2,min=1,max=4)
+    interior:IntProperty(name='Interior detail',default=2,min=1,max=3)
     terrain:IntProperty(name='Terrain',default=2,min=1,max=4)
     decor:IntProperty(name='Vegetation and props',default=2,min=1,max=4)
     resolution:EnumProperty(name='Atlas',items=[(str(i),f'{i} × {2*i}','') for i in (288,576,1152)],default='576')
@@ -63,6 +63,7 @@ class DFGenerate(bpy.types.Operator):
         self.status='Starting'
         self.old=[ob for ob in c.view_layer.objects if cfg.hide_previous and previous_output(ob)]
         self.area=c.area if c.area and c.area.type=='VIEW_3D' else None
+        self.title=cfg.preset
         self.progress=0
         if self.area:
             show_atlas(c.space_data,cfg.scale)
@@ -96,7 +97,7 @@ class DFGenerate(bpy.types.Operator):
                 ob.select_set(True)
             c.view_layer.objects.active=self.build.results[0]
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.4.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.5.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -115,7 +116,7 @@ class DFControl(bpy.types.Operator):
         return {'FINISHED'}
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.4.0'
+    bl_label='DragonForge 0.5.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
@@ -123,6 +124,7 @@ class DFPanel(bpy.types.Panel):
     def draw(self,c):
         l=self.layout
         if active:
+            l.label(text=active.title)
             l.label(text=active.status)
             l.operator('dragonforge.control',text='Resume' if active.paused else 'Pause').stop=False
             l.operator('dragonforge.control',text='Cancel').stop=True

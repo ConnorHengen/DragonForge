@@ -87,6 +87,13 @@ def paint(p,seed):
     sail=(y>15)&(y<51-q*1.5)&(q>1)
     for mark in (rose,reeds,eye,peaks,lily,sheaf,fan,sail):
         add(mix(mark|((edge>24)&(edge<27)),gold,mix(edge>28,d,light(r,.8+.17*sin(x)))))
+    if p==1:
+        # Amber eye with a horizontal pupil on the stone toad.
+        iris=np.hypot((x-32)*.93,y-32)
+        eye=mix(iris<27,light(gold,.92+.16*sin(x*7)),g*.65)
+        eye=mix((x-32)**2/420+(y-32)**2/48<1,d*.28,eye)
+        eye=mix((x-24)**2+(y-42)**2<19,np.array([255,251,209]),eye)
+        tiles[21]=np.clip(eye/255,0,1)
     return np.vstack([np.hstack([np.pad(i,((4,4),(4,4),(0,0)),mode='edge') for i in tiles[j:j+4]]) for j in range(0,32,4)])
     
 def material(cfg):

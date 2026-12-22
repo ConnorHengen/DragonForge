@@ -1,38 +1,8 @@
-"""Long sections, rock shelves and atrium vaults in construction coordinates."""
-from math import sin, cos, pi, hypot
+from math import sin,cos,pi,hypot
 
-# left/right, front/back, crown rise, throat, cladding, soffit, rib spacing
-vaults = [
-    (-5,5,5,16,12,.21,3,21,5),     # sun court
-    (-4,3,7,14,6,.54,10,10,7),     # collapsed basalt cap
-    (-4,4,6,15,14,.12,15,22,4),    # lantern vault
-    (-5,3,6,15,7,.45,9,0,6),       # wind-cut arch
-    (-5,5,5,16,11,.32,4,6,5),      # conservatory
-    (-3,3,6,14,9,.24,5,5,4),       # threshing rotunda
-    (-4,5,6,15,6,.63,8,10,6),      # canopy
-    (-5,4,6,14,9,.26,4,3,4)]       # customs cupola
-
-# Each longitude describes a gradual ascent from the lower court to the
-# elevated neighbourhood. The ramp and its landing use the same section.
-# (upper elevation, lateral offset of the approach, width, depth)
-sections=[(5,3,1.06,.94),(8,-6,.91,1.15),(7,1,.93,1.06),
-          (11,7,1.14,.91),(4,-3,1.08,.95),(6,5,.94,1.07),
-          (10,-7,.9,1.12),(5,4,1.15,.92)]
-
-def smooth(t):
-    t=max(0,min(1,t))
-    return t*t*(3-2*t)
-
-def shape(index,x,y,z):
-    rise,shift,wide,deep=sections[index]
-    f=smooth((y+14)/18)
-    # Shift all storeys, including passages, by the same amount.
-    z+=rise*f
-    x+=shift*(f-.5)
-    return x*wide,y*deep,z
-
-def vault(b):
-    left,right,front,back,rise,eye,skin,lining,ribs=vaults[b.c.index]
+def vault(b,rect,k,rise,skin):
+    left,front,right,back=rect
+    eye,lining,ribs=.25,21,5
     cx,cy=(left+right)/2,(front+back)/2
     rx,ry=(right-left)/2,(back-front)/2
     rim=([(x,front) for x in range(left,right)] +
@@ -45,8 +15,8 @@ def vault(b):
     for x,y in rim:
         a,h=(x-cx)/rx,(y-cy)/ry
         unit.append((a/hypot(a,h),h/hypot(a,h)))
-    upper=[(x,y,10) for x,y in rim]
-    lower=[(x,y,9.5) for x,y in rim]
+    upper=[(x,y,5*k) for x,y in rim]
+    lower=[(x,y,5*k-.5) for x,y in rim]
     def strip(a,c,t,inside=False,rib=False):
         for i in range(len(a)):
             points=[a[i-1],a[i],c[i],c[i-1]]
@@ -69,10 +39,60 @@ def vault(b):
                 ripple+=.009*sin(i*2.4)*sin(pi*h)
             x=cx+dx*r*rx*ripple
             y=cy+dy*r*ry*ripple
-            z=10+h*rise
+            z=5*k+h*rise
             outside.append((x,y,z))
             inside.append((x,y,z-.5))
         strip(upper,outside,t,rib=3<=j<3+steps and b.c.index not in (1,3,6))
         strip(lower,inside,lining if j>=3 else 2,True)
         upper,lower=outside,inside
     strip(upper,lower,14)
+
+def spiral(b,x,y):
+    """Half-turn ribbon with an open underside, welded to both landings."""
+    loops=[]
+    for i in range(17):
+        row=[]
+        for radius in (5,4,3):
+            if i<=1:u,v=i,-radius
+            elif i<=4:u,v=1+(i-1)*(radius-1)/3,-radius
+            elif i<=12:u,v=radius,(i-8)*radius/4
+            else:u,v=(16-i)*radius/4,radius
+            top=0 if not i else .5+4.5*(i-1)/15
+            row.append(((x+u,y+v,top),(x+u,y+v,max(0,top-.5))))
+        loops.append(row)
+    for i,(a,c) in enumerate(zip(loops,loops[1:])):
+        for j in (0,1):
+            b.emit([a[j][0],c[j][0],c[j+1][0],a[j+1][0]],5)
+            if i:b.emit([a[j+1][1],c[j+1][1],c[j][1],a[j][1]],10)
+        for j in (0,2):
+            side=[a[j][1],c[j][1],c[j][0]]
+            if i:side.append(a[j][0])
+            b.emit(side[::-1] if j else side,2)
+
+def well(b,x,y):
+    """Raised octagonal coping, with a continuous open throat to the cellar."""
+    prev=None
+    for size,z,t in [(2.5,0,0),(2.25,.2,1),(2.12,1.15,0),(2.25,1.32,2),
+                     (2.25,1.55,14),(1.6,1.55,1),(1.5,0,10)]:
+        n=12 if size==1.5 and not z else 20
+        ring=[]
+        for i in range(n):
+            edge,u=divmod(i,n//4)
+            a,c=(-size+u*2*size/(n//4),-size)
+            for _ in range(edge):a,c=-c,a
+            if z:
+                scale=size/hypot(a,c)
+                a*=scale;c*=scale
+            ring.append((x+.5+a,y+.5+c,z))
+        if prev:
+            i=j=0;m=len(prev)
+            while i<m or j<n:
+                u,v=(2*i+1)*n,(2*j+1)*m
+                pts=[prev[i%m]]
+                if u<=v:
+                    i+=1;pts.append(prev[i%m])
+                if v<=u:pts.append(ring[(j+1)%n])
+                pts.append(ring[j%n])
+                if v<=u:j+=1
+                b.emit(pts,t)
+        prev=ring

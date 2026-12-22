@@ -10,28 +10,30 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from dragonforge.build import Builder,names
 
 def route_checks(tree,builder):
-    """Check actual clearances in world space through every perimeter threshold."""
     from mathutils import Vector
-    from dragonforge.perimeter import drawings,point
     def clear(a,b):
-        a=Vector(builder.position(a))
-        b=Vector(builder.position(b))
-        hit=tree.ray_cast(a,b-a,(b-a).length)[0]
-        assert hit is None,(builder.c.preset,a,b,hit)
-    for side,section in enumerate(drawings[builder.c.index]):
-        for u in section.doors:
-            for offset in (-.25,.25):
-                clear(point(side,u+offset,-.6,1.8),point(side,u+offset,2.6,1.8))
-        for x,y in zip(sorted(section.doors),sorted(section.doors)[1:]):
-            for u in range(x,y):
-                clear(point(side,u,2.6,1.8),point(side,u+1,2.6,1.8))
-    for sign,starts in ((-1,builder.west),(1,builder.east)):
-        for start in starts:
-            for x in range(9,27):
-                clear((sign*x,start+1,6.8),(sign*(x+1),start+1,6.8))
-    for x,z,start in [(-8,0,6),(6,5,6),(builder.g,0,-21)]:
+        u,v=(Vector(builder.position(pt)) for pt in (a,b))
+        assert tree.ray_cast(u,v-u,(v-u).length)[0] is None,(a,b)
+    p=builder.plan
+    for x,y,k in p.ramps:
         for i in range(9):
-            clear((x+1,start+i,z+1.8+5*i/9),(x+1,start+i+1,z+1.8+5*(i+1)/9))
+            clear((x+1,y+i,k*5+1.7+i*5/9),(x+1,y+i+1,k*5+1.7+(i+1)*5/9))
+    for x,y in p.spirals:
+        route=[]
+        for i in range(17):
+            if i<=4:a,b=i,-4
+            elif i<=12:a,b=4,i-8
+            else:a,b=16-i,4
+            route.append((x+a,y+b,1.7+i*5/16))
+        for a,b in zip(route,route[1:]):clear(a,b)
+    if p.well:
+        x,y=p.well
+        clear((x+.5,y+.5,3),(x+.5,y+.5,-3))
+        clear((x+.5,y+.5,-3),(x+.5,y+5,-3))
+    for (x,y,k),(kind,r) in p.sockets.items():
+        if kind=='toad':
+            for j in range(-5,6):
+                clear((x+.5,y+j,2),(x+.5,y+j+1,2))
 
 def verify(mesh,builder):
     assert not mesh.validate()
@@ -71,12 +73,18 @@ def verify(mesh,builder):
     route_checks(tree,builder)
     bm.free()
 
+seen_layouts=set()
 for detail,seed,scale in [(2,17,1),(1,0,.05),(3,42,1.5),(4,683,20)]:
     for i,name in enumerate(names):
         cfg=SimpleNamespace(index=i,preset=name,seed=seed,scale=scale,geometry=detail,
                             arch=detail,interior=min(detail,3),terrain=detail,decor=detail,
                             bright=1.15,res=288,mode='ONE')
         builder=Builder(cfg)
+        # Compare the actual occupied bays, independently of UVs and warping.
+        signature=frozenset(key for key in builder.plan.solid if key[2]>=0)
+        assert signature not in seen_layouts
+        seen_layouts.add(signature)
+        assert builder.plan.solid==Builder(cfg).plan.solid
         before=set(bpy.context.scene.objects)
         for stage in builder.run():
             assert len(set(bpy.context.scene.objects)-before)==(0 if stage=="Painting atlas" else 1)
