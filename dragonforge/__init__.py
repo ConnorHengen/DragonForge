@@ -9,8 +9,7 @@ import sys
 # before importing any new consumer, including during recovery from a failed load.
 def _load_modules():
     invalidate_caches()
-    for name in ('art', 'mapping', 'perimeter', 'hotel', 'journey', 'layouts', 'architecture',
-                 'sections', 'landscape', 'districts', 'traversal', 'landmarks', 'places', 'build'):
+    for name in ('art','mapping','sectors','worlds','build'):
         qualified = f'{__package__}.{name}'
         cached = sys.modules.get(qualified)
         globals()[name] = reload(cached) if cached is not None else import_module(qualified)
@@ -35,7 +34,7 @@ def show_atlas(space,scale):
     view.view_perspective='PERSP'
     view.view_rotation=Vector((-34,79,-54)).to_track_quat('-Z','Y')
     view.view_location=(0,0,8*scale)
-    view.view_distance=255*scale
+    view.view_distance=133*scale
 
 
 class DFSettings(bpy.types.PropertyGroup):
@@ -44,15 +43,8 @@ class DFSettings(bpy.types.PropertyGroup):
     preset:EnumProperty(name='Level preset',items=[(n,n,'') for n in names])
     seed:IntProperty(name='Seed',default=17,min=0)
     scale:FloatProperty(name='Level scale',default=1,min=.05,max=20)
-    geometry:IntProperty(name='Geometry',default=2,min=1,max=4)
-    arch:IntProperty(name='Architectural detail',default=2,min=1,max=4)
-    interior:IntProperty(name='Interior detail',default=2,min=1,max=3)
-    terrain:IntProperty(name='Terrain',default=2,min=1,max=4)
-    distortion:FloatProperty(name='Distortion',subtype='PERCENTAGE',min=0,max=100,default=10,description='Local rock and shoreline irregularity. Architecture stays fixed')
     jump_height:FloatProperty(name='Jump height',default=1.1,min=.5,max=3)
     jump:FloatProperty(name="Jump range",default=3.5,min=2,max=6,description="Assumed horizontal jump in unscaled level units")
-    grade:FloatProperty(name="Ramp grade limit",default=.28,min=.14,max=.4)
-    decor:IntProperty(name='Vegetation and props',default=2,min=1,max=4)
     resolution:EnumProperty(name='Atlas',items=[(str(i),f'{i} × {2*i}','') for i in (288,576,864,1152)],default='864')
     bright:FloatProperty(name='Vertex illumination',default=1.15,min=.2,max=2)
     finish_view:EnumProperty(name='Final view',items=[
@@ -60,7 +52,7 @@ class DFSettings(bpy.types.PropertyGroup):
         ('START','Arrival','View the level from its approach'),
         ('RETURN','Overlook','Look back toward the approach')],
         default='OVERVIEW')
-    mode:EnumProperty(name='Output',items=[('ONE','Continuous level',''),('GRID','Spatial chunks',''),('SOURCE','Editable by stage','')])
+    mode:EnumProperty(name='Output',items=[('ONE','Continuous level',''),('GRID','Spatial chunks',''),('SOURCE','By atlas tile','')])
 
 active=None
 class DFGenerate(bpy.types.Operator):
@@ -105,7 +97,7 @@ class DFGenerate(bpy.types.Operator):
         try:
             stage=next(self.steps)
             self.progress+=1
-            self.status=f'{self.progress}/16  {stage}'
+            self.status=f'{self.progress}/{len(stages)}  {stage}'
         except StopIteration:
             self.cancel(c)
             for ob in self.old:
@@ -124,7 +116,7 @@ class DFGenerate(bpy.types.Operator):
                 view.view_location=goal
                 view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.13.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.14.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -169,7 +161,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.13.0'
+    bl_label='DragonForge 0.14.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
@@ -183,11 +175,7 @@ class DFPanel(bpy.types.Panel):
             l.operator('dragonforge.control',text='Cancel').stop=True
         else:
             settings=c.scene.dragonforge
-            grounded=settings.preset in ('Mall','Hotel Gardens','Swamp Tomb')
             for k in DFSettings.__annotations__:
-                if grounded and k in ('arch','interior','terrain','decor'):continue
-                if not grounded and k=='jump_height':continue
-                if settings.preset=='Mall' and k=='distortion':continue
                 l.prop(settings,k)
             l.operator('dragonforge.generate',text='GENERATE COMPLETE TEXTURED LEVEL')
 

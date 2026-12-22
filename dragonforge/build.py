@@ -4,83 +4,24 @@ import bpy,bmesh
 from mathutils import Vector
 from .art import material,repeat,trim
 from .mapping import pack
-from .layouts import draw,names,design
-from .sections import room
-from .landscape import ground,garden,grove,banks
-from .districts import main,branch
-from .traversal import highroad
-from .landmarks import landmarks
+from .worlds import names,generate
+from .sectors import surface
 
-stages=['Main area','Upper route','First passage','Side courts','Remote wings']+[f'Wing {k+1}' for k in range(5)]+['Garden','Terrain',
-        'Painting atlas','Mapping','Illumination','Assembly']
+stages=['Carving sectors','Welding boundaries','Mapping stone and water','Vertex lighting','Assembly']
 
 class Builder:
     def __init__(self,c):
         self.c=c
-        self.temp=[];self.results=[]
-        self.faces=[];self.groups=[];self.layers=[]
+        self.temp=[]
+        self.results=[]
+        self.faces=[]
         self.mat=None
-        self.labels=list(stages)
-        self.site=None
-        self.roof_faces=set()
-        if c.index in (0,1,4):
-            from .places import site
-            self.site=site(c)
-            for n,(name,*_) in enumerate(self.site[0]):
-                self.labels[n]=f'{name.title()} {n+1}'
-            for n in range(len(self.site[0]),12):
-                self.labels[n]='Passages' if n==len(self.site[0]) else 'Finishing surfaces'
-            self.jumps=[]
-            self.landings=[]
-            self.overlook=((-11,-17,1.25),(0,10,4)) if c.index==0 else ((-15,-16,1.25),(0,10,4))
-        else:
-            self.plan,path=draw(c)
-            self.design=(*design(c),path)
-        self.ports={}
         self.charts={}
-        self.routes=[]
-        self.bounds=[]
-        self.holes=[]
-        self.rng=Random(c.seed*17+c.index)
-
-    def emit(self,points,t,uv=None):
-        if self.site and t==21 and self.c.index in (0,4):
-            t=15
-        if self.site and t in (12,19) and len({v[2] for v in points})==1:
-            uv=[(x/8,y/8) for x,y,_ in points]
-        if uv is not None:self.charts[tuple(points)]=uv
-        self.faces.append((tuple(points),t))
+        self.layers=[]
 
     def position(self,v):
         return tuple(a*self.c.scale for a in v)
 
-    def stage(self,k):
-        first=len(self.faces)
-        if self.site:
-            from .places import construct
-            construct(self,k)
-        else:self.legacy_stage(k)
-        group=self.faces[first:]
-        self.groups.append(group)
-        self.layers.append(self.attributes(group))
-        if not group:return
-        if not self.temp:self.temp.append(self.mesh(self.faces,self.c.preset,False))
-        else:self.mesh(self.faces,self.c.preset,False,self.temp[0])
-
-    def legacy_stage(self,k):
-        rooms=self.plan[0]
-        if k==0:main(self)
-        elif k==1:highroad(self)
-        elif k<5:
-            for j in range(k-1,len(self.design[1])+1,3):branch(self,j)
-        elif k<10:
-            for pt in list(rooms)[k-5::5]:room(self,pt,rooms[pt])
-        elif k==10:
-            landmarks(self)
-            if self.c.index==4:garden(self)
-            banks(self)
-            grove(self)
-        else:ground(self)
     def bake_shadows(self):
         """Sample the assembled level before splitting any optional chunks."""
         from mathutils.bvhtree import BVHTree
@@ -189,26 +130,29 @@ class Builder:
 
     def run(self):
         self.mat=material(self.c)
-        yield stages[12]
-        for k in range(12):
-            self.stage(k)
-            yield self.labels[k]
+        yield stages[0]
+        self.world=generate(self.c)
+        def eye(p):
+            x,y,z=p
+            return (x*self.world.pitch,y*self.world.pitch,z*self.world.step+1.25)
+        self.overlook=eye(self.world.entry),eye(self.world.goal)
+        yield stages[1]
+        self.faces=list(surface(self.world))
+        yield stages[2]
+        self.layers.append(self.attributes(self.faces))
+        self.temp.append(self.mesh(self.faces,self.c.preset,False))
         batches={}
-        if self.c.mode=='ONE':batches[self.c.preset]=self.faces
-        elif self.c.mode=='SOURCE':
-            batches={self.labels[i]:group for i,group in enumerate(self.groups) if group}
-        else:
+        if self.c.mode!='ONE':
             for poly,t in self.faces:
-                key=str(tuple(int(v//16) for v in poly[0][:2]))
+                key=str(t) if self.c.mode=='SOURCE' else str(tuple(int(v//16) for v in poly[0][:2]))
                 batches.setdefault(key,[]).append((poly,t))
-        yield stages[13]
+        yield stages[3]
         self.bake_shadows()
-        yield stages[14]
+        yield stages[4]
         if self.c.mode=='ONE':
             self.mesh(self.faces,self.c.preset,True,self.temp[0])
         else:
             self.clear()
             for name,group in batches.items():self.temp.append(self.mesh(group,name,True))
-        yield stages[15]
         self.results=list(self.temp)
         self.temp.clear()
