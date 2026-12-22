@@ -2,12 +2,21 @@ import bpy
 from bpy.props import IntProperty,FloatProperty,EnumProperty,PointerProperty
 from types import SimpleNamespace
 from mathutils import Vector
-from importlib import reload
-from . import art,mapping,perimeter,layouts,architecture,sections,landscape,districts,traversal,landmarks,build
+from importlib import import_module, invalidate_caches, reload
+import sys
 
-# Blender can keep previous package submodules in memory across ZIP upgrades.
-for component in (art,mapping,perimeter,layouts,architecture,sections,landscape,districts,traversal,landmarks,build):
-    reload(component)
+# A replaced ZIP can leave old child modules loaded. Refresh dependencies
+# before importing any new consumer, including during recovery from a failed load.
+def _load_modules():
+    invalidate_caches()
+    for name in ('art', 'mapping', 'perimeter', 'layouts', 'architecture',
+                 'sections', 'landscape', 'districts', 'traversal', 'landmarks', 'build'):
+        qualified = f'{__package__}.{name}'
+        cached = sys.modules.get(qualified)
+        globals()[name] = reload(cached) if cached is not None else import_module(qualified)
+
+
+_load_modules()
 from .build import Builder,names,stages
 
 
@@ -100,7 +109,7 @@ class DFGenerate(bpy.types.Operator):
                 ob.select_set(True)
             c.view_layer.objects.active=self.build.results[0]
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.10.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.10.1 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -118,8 +127,34 @@ class DFControl(bpy.types.Operator):
             active.paused=not active.paused
         return {'FINISHED'}
 
+def _user_repository(context):
+    # Only expose removal for this exact extension in a writable user repo.
+    for repo in context.preferences.extensions.repos:
+        if (__package__ == f'bl_ext.{repo.module}.dragonforge' and repo.enabled
+                and repo.source == 'USER' and repo.directory):
+            return repo
+    return None
+
+
+class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
+    bl_label = 'Uninstall DragonForge?'
+
+    def draw(self, context):
+        repo = _user_repository(context)
+        if repo is None or active:
+            return
+        self.layout.label(text='Remove the extension from Blender?', icon='QUESTION')
+        self.layout.label(text='Your generated meshes will stay in the scene.')
+        # Blender owns the operator lifecycle, including unloading this menu.
+        op = self.layout.operator('extensions.package_uninstall',
+                                  text='Confirm Uninstall', icon='TRASH')
+        op.repo_directory = repo.directory
+        op.repo_index = -1
+        op.pkg_id = 'dragonforge'
+
+
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.10.0'
+    bl_label='DragonForge 0.10.1'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
@@ -135,7 +170,11 @@ class DFPanel(bpy.types.Panel):
             for k in DFSettings.__annotations__:l.prop(c.scene.dragonforge,k)
             l.operator('dragonforge.generate',text='GENERATE COMPLETE TEXTURED LEVEL')
 
-classes=(DFSettings,DFGenerate,DFControl,DFPanel)
+            if _user_repository(c):
+                l.separator()
+                l.menu('DRAGONFORGE_MT_uninstall', text='Uninstall DragonForge…', icon='TRASH')
+
+classes=(DFSettings,DFGenerate,DFControl,DRAGONFORGE_MT_uninstall,DFPanel)
 def register():
     for cls in classes:bpy.utils.register_class(cls)
     bpy.types.Scene.dragonforge=PointerProperty(type=DFSettings)
