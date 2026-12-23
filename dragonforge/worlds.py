@@ -42,6 +42,6 @@ def generate(c):
     q.districts=[(flip*x+rng.uniform(-2,2),y+rng.uniform(-2,2),w,d,h,k)
                  for x,y,w,d,h,k in sites]
     q.front=[(x*flip+rng.uniform(-2,2),y+rng.uniform(-2,2)) for x,y in path[::flip]]
-    q.rear=[(34,72),(40,90),(28,109),(9,112),(-5,105),(-22,109),
+    q.rear=[(34,72),(40,90),(28,109),(12,111),(-12,111),(-22,109),
             (-36,94),(-33,79),(-29,71)]
     return q

@@ -137,7 +137,7 @@ class DFGenerate(bpy.types.Operator):
                 view.view_location=goal
                 view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.19.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.20.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -182,7 +182,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.19.0'
+    bl_label='DragonForge 0.20.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'

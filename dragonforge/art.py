@@ -143,12 +143,19 @@ def paint(p,seed):
         eye=abs((x-32)**2/650+(y-32)**2/110-1)<.24
         save(6,mix(eye|(r<6),gold,ground(shade,.31)))
         save(10,mix(y<7+4*wave(2*x),leaf*.62,tiles[10]*255))
+    # Wine velvet and an illustrated desert sunset for the screening room.
+    save(30,tint(ground(red*.63+shade*.2,.14),1+.06*wave(4*x-4*y)))
+    poster=tint(blue,.55+.5*y/64)
+    poster=mix((x-41)**2+(y-36)**2<145,gold,poster)
+    poster=mix(y<17+5*wave(x)+3*wave(2*x),red,poster)
+    poster=mix((y<35-2*abs(x-21))|(y<26-2*abs(x-31)),shade,poster)
+    save(31,mix((y<5)|(y>59)|(x<2)|(x>62),shade*.4,poster))
     return tiles
 
 # Three whole repeats inside each padded slot allow faces to cross a repeat
 # without sampling the neighbouring material or requiring shader UV wrapping.
 trim={2,17,15}
-repeat={0,3,4,5,7,8,9,10,12,13,16,19,23,28}
+repeat={0,3,4,5,7,8,9,10,12,13,16,19,23,28,30}
 
 def material(cfg):
     n=cfg.res
