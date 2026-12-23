@@ -62,7 +62,7 @@ class Builder:
                 power=self.c.bright*max(.48,min(1,.8+.025*z))
                 if normal.z<-.5:power*=.72
                 if z<0:power*=.81
-                if self.c.index in (1,2):power*=.8
+                if self.c.index==2:power*=.9
                 warmth=.14 if t in (14,17,20,21) else 0
                 cool=.12 if t in (12,13,19) else 0
                 colors.extend((power*(.56+.64*sun+warmth),power*(.61+.49*sun+warmth*.5),power*(.82+.2*sun+cool),1))
@@ -79,7 +79,7 @@ class Builder:
             j=0
             for poly,t in group:
                 for v in poly:
-                    factor=self.shadow[v]
+                    factor=1.12 if t==19 else self.shadow[v]
                     colors[j]*=factor
                     colors[j+1]*=.15+.85*factor
                     colors[j+2]*=.46+.54*factor

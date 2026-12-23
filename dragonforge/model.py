@@ -160,29 +160,227 @@ class Model:
             old=row
         self.emit(row[::-1],2)
 
+    def crypt(self,o,w,d):
+        # Sweep a continuous vaulted cut through the ridge. Each section
+        # shares its ledges, sloping floor, soffit and jambs with the next.
+        x,y,z=o
+        outer=[]
+        inside=[]
+        floor=[]
+        bend=self.q.rng.choice([-1,1])
+        for i in range(25):
+            t=i/24
+            v=y+d*(2*t-1)
+            a=x+bend*w*.13*sin(2*pi*t)
+            depth=-d*.34*sin(pi*t)**2
+            room=sin(2*pi*t)**2
+            r=w*(.16+.4*room)
+            h=6+6*room
+            def pt(dx,dz):return (a+dx,v,z+dz)
+            b=w*(.74+.11*room)
+            outer.append([pt(-b,0),pt(-b*.96,h*.65),pt(-b*.82,h+1),
+                          pt(-b*.48,h+3),pt(0,h+4),pt(b*.48,h+3),
+                          pt(b*.82,h+1),pt(b*.96,h*.65),pt(b,0)])
+            ledge=depth+min(1,i/3,(24-i)/3)*1.45
+            inside.append([pt(-r,ledge),pt(-r,depth+h*.55),pt(-r*.85,depth+h*.8),
+                           pt(-r*.53,depth+h*.96),pt(0,depth+h*1.07),
+                           pt(r*.53,depth+h*.96),pt(r*.85,depth+h*.8),
+                           pt(r,depth+h*.55),pt(r,ledge)])
+            floor.append([inside[-1][0],pt(-r*.66,ledge),pt(-r*.48,depth),
+                          pt(r*.48,depth),pt(r*.66,ledge),inside[-1][-1]])
+        self.socket([outer[0][0],*floor[0],*[r[-1] for r in outer],
+                     *floor[-1][::-1],*[r[0] for r in outer[:0:-1]]])
+        for i in (0,24):
+            for j in range(8):
+                f=[outer[i][j+1],outer[i][j],inside[i][j],inside[i][j+1]]
+                self.emit(f if i==0 else f[::-1],2 if j in (1,6) else 10)
+        for i in range(24):
+            for rows,tiles in [(outer,[9,9,8,7,7,8,9,9]),(inside,[10,2,9,9,9,9,2,10]),
+                               (floor,[10,17,16,17,10])]:
+                for j,tile in enumerate(tiles):
+                    a,b=rows[i],rows[i+1]
+                    face=[a[j],a[j+1],b[j+1],b[j]]
+                    if rows is not floor and 0<j<7:self.roofs.add(len(self.faces))
+                    if rows is inside and j in (0,7) and i in (5,6,17,18):
+                        face.reverse()
+                        mid=mix(face[0],face[2],.5)
+                        frame=[mix(mid,p,.84) for p in face]
+                        recess=[(u+(-1 if j==0 else 1)*w*.16,vv,zz) for u,vv,zz in frame]
+                        self.band(face,frame,17)
+                        self.band(frame,recess,10)
+                        self.emit(recess,6)
+                    else:self.emit(face[::-1] if rows is inside else face,tile)
+        self.q.hall=(o,w,d)
+
+    def hall(self,o,w,d,kind):
+        """Street shell, inset rooms, rising promenade and central court."""
+        mall=kind=='mall'
+        n=48
+        base=self.socket(ellipse(o,w,d,n,.52 if mall else .69))
+        def ring(radius,z):
+            return [up(mix(o,p,radius),z) for p in base]
+        wall=0
+        floor=16
+        height=17 if mall else 14
+        rim=ring(.76,0)
+        inner=ring(.51,0)
+        south=36
+        plateau=self.q.rng.choice([10,12,14])
+        def rise(j):
+            distance=abs((j-south+24)%48-24)
+            return .12+5.88*min(1,max(0,(distance-3)/plateau))
+        edge=[up(p,rise(j)) for j,p in enumerate(inner)]
+        landing=[up(p,rise(j)) for j,p in enumerate(rim)]
+        crown=ring(.76,height)
+        # Inset a bay with a walkable threshold and flared side reveals.
+        def chamber(a,b,c,e,u,v,style):
+            front=[a,b,c,e]
+            lo=mix(a,b,.09)
+            hi=mix(a,b,.91)
+            door=[up(lo,.08),up(hi,.08),up(hi,4.65),up(lo,4.65)]
+            self.band(front,door,style)
+            back=[mix(u,v,.12),mix(u,v,.88)]
+            back.extend([up(back[1],4.57),up(back[0],4.57)])
+            for k,t in enumerate([floor,wall,2,wall]):
+                l=(k+1)%4
+                self.emit([door[k],door[l],back[l],back[k]],t)
+            self.emit(back,6 if j%3==0 else 15)
+        top=ring(1,height)
+        for j in range(n):
+            k=(j+1)%n
+            a,b=base[j],base[k]
+            p,q=rim[j],rim[k]
+            A,B=landing[j],landing[k]
+            C,D=edge[j],edge[k]
+            # A single vaulted entrance joins the garden and the lobby.
+            if 34<=j<38:
+                def arch(i):return 5+2.5*max(0,1-((i-36)/2)**2)**.5
+                l,r=arch(j),arch(k)
+                x,y=up(a,l),up(b,r)
+                u,v=up(p,l),up(q,r)
+                self.emit([a,b,B,A],floor)
+                self.emit([u,v,y,x],2)
+                if j==34:self.emit([A,u,x,a],wall)
+                if k==38:self.emit([b,y,v,B],wall)
+                self.emit([x,y,top[k],top[j]],wall)
+                self.emit([u,crown[j],crown[k],v],wall)
+            else:
+                if j in (33,38):
+                    for l,r,s,t,split in [(a,b,top[k],top[j],j==33),(B,A,crown[j],crown[k],j==38)]:
+                        mid=up((b if split else a) if l==a else (p if split else q),5)
+                        if split:
+                            self.emit([l,r,mid],wall)
+                            self.emit([l,mid,s,t],wall)
+                        else:
+                            self.emit([l,r,mid],wall)
+                            self.emit([mid,r,s,t],wall)
+                    self.emit([A,B,D,C],floor)
+                    self.emit([inner[k],inner[j],C,D],17)
+                    continue
+                f=[a,b,top[k],top[j]]
+                mid=mix(a,b,.5)
+                frame=[up(mix(mid,a,.76),6.9),up(mix(mid,b,.76),6.9),
+                       up(mix(mid,b,.76),11.7),up(mix(mid,a,.76),11.7)]
+                self.band(f,frame,wall)
+                self.emit(frame,15)
+                if rise(j)==rise(k) and (mall or j%2==0):
+                    chamber(B,A,crown[j],crown[k],up(mix(o,b,.95),rise(k)+.08),
+                            up(mix(o,a,.95),rise(j)+.08),2)
+                else:
+                    self.emit([B,A,crown[j],crown[k]],15 if mall else wall)
+            self.emit([A,B,D,C],16)
+            if rise(j)==rise(k)==6:
+                chamber(inner[k],inner[j],C,D,up(q,.08),up(p,.08),17)
+            else:
+                self.emit([inner[k],inner[j],C,D],17)
+        start=len(self.faces)
+        prev=crown
+        for radius,h,t in [(.66,1,2),(.49,2,0),(.4,3,17),(.37,4,19)]:
+            row=ring(radius,height+h)
+            self.band(prev,row,t,True)
+            prev=row
+        for radius in (.28,.19,.1):
+            row=ring(radius,height+5-6*radius**2)
+            self.band(prev,row,19,True)
+            prev=row
+        self.cap(prev,up(o,height+5),19,True)
+        rows=[(1.03,.6,2),(1.04,1,14),(.84,4,3),(.76,4.5,17),(.7,5,4),(.5,7,4)]
+        if mall:
+            self.loft(top,up(o,height),rows,3)
+        else:
+            prev=top
+            for size,h,t in rows:
+                row=ring(size,height+h)
+                self.band(prev,row,t)
+                prev=row
+            self.band(prev,ring(.39,height+7),17)
+            dome=ellipse(up(o,height+8),w*.31,w*.31,48)
+            self.band(ring(.39,height+7),dome,4)
+            self.loft(dome,up(o,height+8),[(1,1,14),(.98,3,15),(.95,4,17),
+                      (.83,7,3),(.53,10,3),(.21,12,3),(.15,13,14),(.02,16,14)],14)
+        self.roofs.update(range(start,len(self.faces)))
+        # A sunken crypt, garden reception rotunda or tiered fountain.
+        prev=inner
+        for radius,z,t in [(.4,0,16),(.35,0,2),(.23,0,16),(.16,0,16)]:
+            row=ring(radius,z)
+            for j in range(n):
+                k=(j+1)%n
+                face=[prev[j],prev[k],row[k],row[j]]
+                if radius==.23 and j in (0,5,11,12,18,23,24,29,42,47):
+                    # Planting islands in the concourse and gilded lobby piers.
+                    center=tuple(sum(c)/4 for c in zip(*face))
+                    bed=[mix(center,p,.77) for p in face]
+                    self.band(face,bed,t)
+                    if mall:
+                        profile=[(1,.58,4),(.95,.71,17),(.74,.74,7),(.3,.98,8),
+                                 (.22,4.6,23),(1.12,5.34,8),(.4,6,7)]
+                    else:
+                        profile=[(1,.42,17),(.7,.69,14),(.63,5,0),(1,5.46,2),
+                                 (.93,5.77,14),(.02,7,3)]
+                    self.loft(bed,center,profile,7 if mall else 14)
+                else:self.emit(face,t)
+            prev=row
+        if mall:
+            self.loft(prev,o,[(.96,.46,17),(.86,.46,16),(.8,.27,12),(.32,.27,12),
+                (.26,2.6,13),(.53,3,17),(.49,3.3,12),(.1,3.3,12),(.08,6,13)],14)
+        else:
+            self.loft(prev,o,[(.93,.18,17),(.6,.18,4),(.48,1.1,5),(.5,1.3,14)],5)
+        self.q.hall=(o,w,d)
+        self.q.prom=[mix(a,b,.5) for a,b in zip(edge,landing)]
+
+    def cascade(self,o,w,d):
+        # Two streams share a single shoreline. Water runs down the
+        # inner rock face and meets the pool on the same boundary edges.
+        base=self.socket(ellipse(o,w*.76,d*.72,40))
+        prev=base
+        for radius,h,t in [(.95,1,9),(.86,10,9),(.78,11,8),(.7,9,9),(.67,0,9)]:
+            row=[]
+            for j,p in enumerate(base):
+                strength=max(0,min(1,(sin(j*pi/20)-.26)*3))
+                z=h*strength+.12*(1-strength) if h else -.32
+                row.append(up(mix(o,p,radius),z))
+            for j in range(40):
+                wet=j in (6,7,8,12,13,14) and radius<=.78
+                self.emit([prev[j-1],prev[j],row[j],row[j-1]],13 if wet else t)
+            prev=row
+        self.cap(prev,up(o,-.32),12)
+
     def art(self,kind,o,w,d):
         x,y,z=o
         def at(u,v):return (x+w*u,y+d*v,z)
-        if kind in ('pond','bog','lagoon','lotus','bath','wharf','atrium','aqua'):
+        if kind=='pond':
             self.feature(o,w*.64,d*.61,[(.88,-.36,8),(.7,-.36,12)],12,28)
-            self.crossing(o,w*.86,1.55,min(w*.14,3.5),0,5 if kind in ('wharf','lagoon','pond','bog') else 16)
-            if kind=='atrium':
-                for i in (-1,1):
-                    for j in (-1,1):self.column(at(i*.54,j*.53),1.48,9)
-        elif kind in ('hotel','suites','shops','gallery','mill','beacon','lens','forge','crypt','market'):
-            self.building(o,w*.65,d*.61,kind)
+            self.crossing(o,w*.86,1.55,min(w*.14,3.5),0,5)
+        elif kind=='tomb':self.crypt(o,w*.86,d*.81)
+        elif kind in ('hotel','mall'):
+            self.hall(o,w*(.92 if kind=='mall' else .69),d*(.92 if kind=='mall' else .64),kind)
             if kind=='hotel':
-                for sign in (-1,1):self.building(at(sign*.78,-.42),w*.12,d*.21,'beacon')
-        elif kind in ('kilns','bins','village','bazaar'):
-            for i in range(3):
-                a=2*pi*i/3+pi/2
-                self.building(at(.49*cos(a),.49*sin(a)),w*.27,d*.27,kind)
-        elif kind in ('gazebo','vault','clock','altar'):
+                for sign in (-1,1):
+                    self.building(at(.8*sign,-.44),w*.108,d*.185,'beacon')
+        elif kind in ('gazebo','vault','altar'):
             self.pavilion(o,min(w,d)*.5)
-        elif kind in ('pylons','arcade','yard','tombs'):
-            for i in (-1,1):
-                for j in (-.5,0,.5):
-                    self.column(at(i*.52,j),min(w,d)*.12,5+3*(1-abs(j)))
+        elif kind=='falls':
+            self.cascade(o,w,d)
         elif kind in ('mesa','ridge','dial','stones'):
             # Climb a partial spiral, then turn inward onto the high ledge.
             from math import asin
@@ -205,19 +403,6 @@ class Model:
         elif kind=='maze':
             for i in range(-2,3):
                 self.feature(at(i*.27,.13*(-1)**i),.93,d*.48,[(1,2.8,8),(.85,3.3,7)],7,16,.48)
-        elif kind=='toad':
-            self.feature(o,w*.41,d*.5,[(.88,1,10),(.68,5,8),(.96,7,8),(.97,8,10),(.85,9,7),(.5,12,8)],7,24)
-            for sign in (-1,1):self.column(at(.62*sign,0),2,7,10)
-        elif kind in ('waterfall','falls'):
-            self.feature(at(0,-.32),w*.64,d*.4,[(.86,-.38,9),(.65,-.38,12)],12)
-            base=self.socket(ellipse(at(0,.39),w*.55,d*.23,24,.55))
-            prev=base
-            for k in range(1,6):
-                row=[(u,v+k*.48,z+k*2.25) for u,v,_ in base]
-                for j in range(24):
-                    self.emit([prev[j-1],prev[j],row[j],row[j-1]],13 if 16<=j<=21 else 9)
-                prev=row
-            self.cap(prev,(x,y+d*.39+2.4,z+11.25),12)
         else:
             for i in range(6):
                 a=i*pi/3
@@ -243,15 +428,13 @@ class Model:
                 t=self.q.rng.random()*2*pi
                 radius=self.q.rng.uniform(.67,.97)
                 a,b=x+w*radius*cos(t),y+d*radius*sin(t)
-                if not any(abs(a-c[0][0])<60 and abs(b-c[0][1])<55 and (inside(c,a,b) or margin(c,a,b)<2) for c in self.cuts):
+                if not any((inside(c,a,b) or margin(c,a,b)<2) for c in self.cuts):
                     extra.append((a,b,height(a,b)))
         rings=[[(x,y,height(x,y)) for x,y in r] for r in self.bounds]
         pts,faces,groups=plane(rings[:1]+[r[::-1] for r in rings[1:]]+self.cuts,extra)
         if any(len(p)!=3 for p in pts):raise ValueError('Crossing footprints')
         def bottom(p):return (*p[:2],-24)
-        def ceiling(p):return up(p,25+2*sin(p[0]*.09)*cos(p[1]*.08))
-        enclosed=self.q.enclosed
-        tile=[16,8,10,7,7,9,7,9,16,9,7,10,9,16][self.q.c.index]
+        tile=[7,16,8][self.q.c.index]
         walk=[]
         for tri,g in zip(faces,groups):
             if 0 not in g or any(0<i<len(rings) for i in g):continue
@@ -260,39 +443,30 @@ class Model:
                 self.emit(f,tile)
                 walk.append(f)
             self.emit([bottom(p) for p in reversed(f)],9)
-            if enclosed and len(rings) not in g:
-                roof=list(map(ceiling,f))
-                self.roofs.update((len(self.faces),len(self.faces)+1))
-                self.emit(roof[::-1],0)
-                self.emit(level(roof,2),3)
-        if enclosed:
-            skylight=list(map(ceiling,self.cuts[0]))
-            self.band(skylight,level(skylight,2),17,True)
         for r in rings:
             dr=offset(r)
             def flare(row,k):
                 return [(x+k*u,y+k*v,z) for (x,y,z),(u,v) in zip(row,dr)]
             foot=flare(level(r,-1),.38)
             self.band(list(map(bottom,r)),foot,9)
-            if enclosed:
-                top=list(map(ceiling,r))
-                self.band(r,top,0,True)
-                self.band(foot,flare(top,.38),10)
-                self.band(flare(top,.38),level(top,2),10)
-            else:
-                crest=[]
-                for x,y,z in r:
-                    a=sin(x*.087+y*.052+self.q.phase)+cos(y*.125-x*.032)
-                    crest.append((x,y,z+.46+max(0,a+.31)*5.4))
-                top=flare(crest,.12)
-                self.band(r,top,9,True)
-                lip=flare(level(crest,.3),.18)
-                self.band(top,lip,8,True)
-                outer=flare(level(crest,.3),.38)
-                self.band(lip,outer,7,True)
-                self.band(foot,outer,9)
+            crest=[]
+            for x,y,z in r:
+                a=sin(x*.087+y*.052+self.q.phase)+cos(y*.125-x*.032)
+                crest.append((x,y,z+.46+max(0,a+.31)*5.4))
+            top=flare(crest,.12)
+            self.band(r,top,9,True)
+            lip=flare(level(crest,.3),.18)
+            self.band(top,lip,8,True)
+            outer=flare(level(crest,.3),.38)
+            self.band(lip,outer,7,True)
+            self.band(foot,outer,9)
         self.q.roofs=self.roofs
         self.route(walk)
+        if self.q.c.index==1:
+            self.q.entry=self.q.prom[36]
+            self.q.goal=self.q.prom[12]
+            self.q.reached=all(abs(b[2]-a[2])<.7*dist(a[:2],b[:2])
+                               for a,b in zip(self.q.prom,self.q.prom[1:]))
 
     def route(self,walk):
         from mathutils import Vector

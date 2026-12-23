@@ -21,7 +21,7 @@ def outline(q):
     shapes=[]
     for x,y,w,d,h,kind in q.districts:
         phase=q.rng.random()*6
-        organic=not q.enclosed and kind not in ('hotel','gallery','mill','shops','forge')
+        organic=not q.enclosed and kind not in ('hotel','mall','tomb')
         ring=[]
         for k in range(28):
             a=2*pi*k/28

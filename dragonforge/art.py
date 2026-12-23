@@ -2,20 +2,9 @@ import numpy as np
 import bpy
 
 palettes=[
-'ffcf8f b84d56 26899b 604576 77a84c 36cbcf',
-'aa9984 b26141 77bda0 403554 6a963a 378778',
-'968bb3 b04662 45b2bb 342b57 477064 34608f',
-'ffbb71 c75331 2d9fa4 803955 92b54b 38bddd',
-'ffe2af e26e88 4996b6 754266 65aa64 52ccdc',
-'e6ac68 a3432d 498994 57394c 999940 508897',
-'dcc482 e97542 28a891 424669 58ad48 2acadb',
-'ffe0a0 e05243 3975b6 554678 80aa56 209ace',
-'ffdab0 c45c75 2e9ba1 534875 70ad65 40d4da',
-'ffcb75 c45832 218da6 744661 a4b560 579fda',
-'f1cd91 b46338 388e81 3d486d 629b54 2cabab',
-'f4ae71 a8402f 35968d 583e58 b39850 359db1',
-'ffdea8 ba5472 407ac1 343469 7baf84 45bdbc',
-'b4bade 985a91 36bbbf 383867 539778 36bce0']
+'ffdfa6 cd506a 417ac0 59346e 64b551 29c6c4',
+'f3ccb0 f26192 26bec4 34255a 4ca199 497cde',
+'b99c67 b55b32 298879 2b2448 659834 1a927e']
 
 def paint(p,seed):
     """Original low-resolution brushwork in a wrapping 64-pixel canvas."""
@@ -56,7 +45,7 @@ def paint(p,seed):
             a=mix(chamfer<3,gold*.84,a)
         save(slot,a)
     # River stones, broken strata, tufts and broad colour masses.
-    rock=(.47*sand+.53*shade) if p!=1 else .54*shade+.46*leaf
+    rock=(.47*sand+.53*shade) if p!=2 else .54*shade+.46*leaf
     a=ground(rock,.32)
     seam=(y+3*wave(x)+2*wave(2*x+y)+wave(4*x-2*y))%32
     a=tint(a,.81+.011*seam+.16*(seam>29)-.18*(seam<2))
@@ -85,6 +74,10 @@ def paint(p,seed):
         ripples=wave(3*v+6*wave(u+v))+wave(2*v-2*u+3*wave(v))
         save(slot,tint(ground(lake,.14),.89+.085*ripples+.26*(ripples>1.35)+.23*(ripples>1.7)))
     save(14,tint(gold,.88+.12*wave(2*y)+.18*(y%16<3)))
+    # Backlit glass, with continuous leaded seams at tile boundaries.
+    lead=(x%32<2)|(y%32<2)
+    glint=abs((x-y)%32-16)<2
+    save(19,mix(lead,gold*.75,tint(blue*.55+sand*.58,1+.13*wave(x+y)+.18*glint)))
     # Upright lotus border and stepped key pattern. Both wrap along U.
     u=abs(x%32-16)
     lotus=(u<.42*(y-7))&(u<.47*(55-y))
@@ -105,6 +98,19 @@ def paint(p,seed):
             motif=abs(r-15-5*np.cos((4+j%5)*angle))<2
             save(j,mix(motif|(abs(r-26)<1.7),gold,mix(r<8,red,shade)))
     save(21,mix((x-32)**2/390+(y-32)**2/74<1,shade*.4,mix(r<25,gold,leaf)))
+    # Separate painted panels for the garden, shopping arcade and crypt.
+    if p==0:
+        petals=abs(r-13-7*np.cos(angle*6))<4
+        save(6,mix(r<5,gold,mix(petals,red,ground(leaf,.18))))
+    elif p==1:
+        neon=abs(abs(x-32)+abs(y-32)-20)<3
+        save(6,mix(neon,red*1.5,mix((y%9<2),blue,shade)))
+        save(4,mix(x%16<8,ground(red,.09),ground(sand,.1)))
+        save(2,mix(rim,blue*1.6,mix(abs(y-32)<4,red*1.5,shade)))
+    else:
+        eye=abs((x-32)**2/650+(y-32)**2/110-1)<.24
+        save(6,mix(eye|(r<6),gold,ground(shade,.31)))
+        save(10,mix(y<7+4*wave(2*x),leaf*.62,tiles[10]*255))
     return tiles
 
 # Three whole repeats inside each padded slot allow faces to cross a repeat

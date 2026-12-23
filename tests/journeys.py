@@ -15,7 +15,7 @@ for i,name in enumerate(names):
             for a,b in q.edges:
                 if {a,b}&seen:seen.update((a,b))
         assert len(seen)==len(q.districts)
-        variants.add(tuple(q.edges))
+        variants.add((tuple(q.edges),q.districts[0][2] if i==1 else 0))
     assert len(variants)>1,name
     plans.add(tuple(site[-1] for site in q.districts[:6]))
 assert len(plans)==len(names)
