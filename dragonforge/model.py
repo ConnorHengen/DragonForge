@@ -1,7 +1,7 @@
 """Direct polygon modelling of landforms, architecture and interiors."""
 from math import pi, sin, cos, atan2, hypot, dist
 from .mapping import course,chain
-from .contours import outline,plane,mix,inside,margin,offset
+from .contours import plane,mix,inside,margin,offset
 
 def up(p,h):return p[0],p[1],p[2]+h
 
@@ -19,7 +19,7 @@ class Model:
         self.cuts=[]
         self.lights=[]
         self.roofs=set()
-        self.bounds=[] if q.c.index==1 else outline(q)
+
 
     def emit(self,face,tile,uv=None):
         face=tuple(face)
@@ -178,9 +178,9 @@ class Model:
             h=6+6*room
             def pt(dx,dz):return (a+dx,v,z+dz)
             b=w*(.74+.11*room)
-            outer.append([pt(-b,0),pt(-b*.96,h*.65),pt(-b*.82,h+1),
-                          pt(-b*.48,h+3),pt(0,h+4),pt(b*.48,h+3),
-                          pt(b*.82,h+1),pt(b*.96,h*.65),pt(b,0)])
+            outer.append([pt(-b,0),pt(-b*.96,h*.65+7),pt(-b*.82,h+6),
+                          pt(-b*.48,h+7),pt(0,h+8),pt(b*.48,h+7),
+                          pt(b*.82,h+6),pt(b*.96,h*.65+7),pt(b,0)])
             ledge=depth+min(1,i/3,(24-i)/3)*1.45
             inside.append([pt(-r,ledge),pt(-r,depth+h*.55),pt(-r*.85,depth+h*.8),
                            pt(-r*.53,depth+h*.96),pt(0,depth+h*1.07),
@@ -188,6 +188,15 @@ class Model:
                            pt(r,depth+h*.55),pt(r,ledge)])
             floor.append([inside[-1][0],pt(-r*.66,ledge),pt(-r*.48,depth),
                           pt(r*.48,depth),pt(r*.66,ledge),inside[-1][-1]])
+        def seam(i,k,j):
+            n=1 if j==0 else -2
+            return outer[i][j],outer[k][j],outer[i][n],outer[k][n]
+        self.front=seam(0,1,0),seam(0,1,-1)
+        self.rear=seam(24,23,-1),seam(24,23,0)
+        self.sill=[outer[0][0],*floor[0],outer[0][-1]]
+        self.exit=[outer[-1][-1],*floor[-1][::-1],outer[-1][0]]
+        self.east=[r[-1] for r in outer[2:-2]]
+        self.west=[r[0] for r in outer[2:-2][::-1]]
         self.socket([outer[0][0],*floor[0],*[r[-1] for r in outer],
                      *floor[-1][::-1],*[r[0] for r in outer[:0:-1]]])
         for i in (0,24):
@@ -198,6 +207,7 @@ class Model:
             for rows,tiles in [(outer,[9,9,8,7,7,8,9,9]),(inside,[10,2,9,9,9,9,2,10]),
                                (floor,[10,17,16,17,10])]:
                 for j,tile in enumerate(tiles):
+                    if rows is outer and i in (0,23) and j in (0,7):continue
                     a,b=rows[i],rows[i+1]
                     face=[a[j],a[j+1],b[j+1],b[j]]
                     if rows is not floor and 0<j<7:self.roofs.add(len(self.faces))
@@ -452,6 +462,9 @@ class Model:
                 self.emit(far,15)
             else:self.emit(back,6 if j%3==0 else 15)
         top=ring(1,height)
+        self.front=[(base[j],base[k],top[j],top[k]) for j,k in [(24,23),(0,1)]]
+        self.sill=base[24:]+base[:1]
+        self.back=base[2:23]
         for j in range(n):
             k=(j+1)%n
             a,b=base[j],base[k]
@@ -487,8 +500,9 @@ class Model:
                 mid=mix(a,b,.5)
                 frame=[up(mix(mid,a,.76),6.9),up(mix(mid,b,.76),6.9),
                        up(mix(mid,b,.76),11.7),up(mix(mid,a,.76),11.7)]
-                self.band(f,frame,wall)
-                self.emit(frame,15)
+                if j not in (0,23):
+                    self.band(f,frame,wall)
+                    self.emit(frame,15)
                 if rise(j)==rise(k) and j%2==0:
                     chamber(B,A,crown[j],crown[k],up(mix(o,b,.95),rise(k)+.08),
                             up(mix(o,a,.95),rise(j)+.08),2)
@@ -647,74 +661,143 @@ class Model:
                 a=i*2*pi/5+self.q.phase
                 self.palm(at(.56*cos(a),.55*sin(a)),min(w,d)*(.166+.024*sin(3*a)),a)
 
+    def curtain(self,path,seams):
+        """Join the two exposed facade panels to an open run of wall.
+        A seam supplies the inside and outside jamb and both crest points.
+        The absent panels are now occupied by the wall's cross section.
+        """
+        left,right=seams
+        floor=[left[0],*path,right[0]]
+        normals=offset(floor)
+        back=[left[1]]+[(x+dx*.72,y+dy*.72,z) for (x,y,z),(dx,dy)
+                         in zip(path,normals[1:-1])]+[right[1]]
+        swamp=self.q.swamp
+        rise=16 if swamp else 14
+        top=[left[2]]+[up(mix(a,b,.28),rise) for a,b in zip(floor[1:-1],back[1:-1])]+[right[2]]
+        outer=[left[3]]+[up(p,rise) for p in back[1:-1]]+[right[3]]
+        self.q.walls.append((floor,top))
+        def strip(a,b,t,reverse=False):
+            for j in range(1,len(a)):
+                f=[a[j-1],a[j],b[j],b[j-1]]
+                self.emit(f[::-1] if reverse else f,t)
+        # Faceted buttress, frieze, parapet. End sections use the exact
+        # edges left by the building, with no overlapping cap or T junction.
+        levels=[(0,0),(.14,.06),(.19,.09),(.68,.15),(.74,.2),(.91,.23),(1,.28)]
+        rows=[[up(mix(a,b,k),h*rise) for a,b in zip(floor,back)] for h,k in levels]
+        rows[0]=floor
+        rows[-1]=top
+        for i in range(len(floor)-1):
+            stone=swamp or i%17 in range(6,13)
+            tiles=[9,8,9,9,8,7] if stone else [10,17,0,2,0,14]
+            if i==0 or i==len(floor)-2:
+                # Triangulate only the transition beside each facade.
+                f=([floor[i],top[i]]+[r[i+1] for r in reversed(rows)] if not i else
+                   [r[i] for r in rows]+[top[i+1],floor[i+1]])
+                center=mix(mix(floor[i],floor[i+1],.5),mix(top[i],top[i+1],.5),.5)
+                self.cap(f,center,9 if swamp else 0)
+            else:
+                for a,b,t in zip(rows,rows[1:],tiles):
+                    self.emit([a[i],b[i],b[i+1],a[i+1]],t)
+        strip(top,outer,7 if swamp else 16,True)
+        strip(back,outer,9)
+        return back
+
     def build(self):
-        if self.q.c.index==1:return self.mall()
-        sites=self.q.districts
+        q=self.q
+        if q.c.index==1:return self.mall()
+        sites=q.districts+[q.landmark]
         def height(x,y):
             weights=[(2+hypot(x-u,y-v))**-3 for u,v,*_ in sites]
-            return sum(a*s[4] for a,s in zip(weights,sites))/sum(weights)
-        extra=[]
-        for x,y,w,d,z,kind in sites:
-            scale=.94
-            for u,v,r,s,*_ in sites:
-                a,b=x-u,y-v
-                L=hypot(a,b)
-                if L:
-                    scale=min(scale,L*(L-2)/(hypot(a*w,b*d)+hypot(a*r,b*s)))
-            self.art(kind,(x,y,z),w*scale,d*scale)
-            for j in range(34):
-                t=self.q.rng.random()*2*pi
-                radius=self.q.rng.uniform(.67,.97)
-                a,b=x+w*radius*cos(t),y+d*radius*sin(t)
-                if not any((inside(c,a,b) or margin(c,a,b)<2) for c in self.cuts):
-                    extra.append((a,b,height(a,b)))
-        rings=[[(x,y,height(x,y)) for x,y in r] for r in self.bounds]
-        pts,faces,groups=plane(rings[:1]+[r[::-1] for r in rings[1:]]+self.cuts,extra)
-        if any(len(p)!=3 for p in pts):raise ValueError('Crossing footprints')
-        def bottom(p):return (*p[:2],-24)
-        tile=[7,16,8][self.q.c.index]
+            raw=sum(a*s[4] for a,s in zip(weights,sites))/sum(weights)
+            distance=max(0,q.landmark[1]-q.landmark[3]-y-2)
+            return q.landmark[4]+(raw-q.landmark[4])*min(1,distance/18)
+        x,y,w,d,z,kind=q.landmark
+        o=x,y,z
+        q.walls=[]
+        if q.swamp:self.crypt(o,w,d)
+        else:self.hotel(o,w,d)
+        # Keep the landmark's walkable floor faces for route validation.
+        passage=[f for f,_ in self.faces]
+        self.cuts.clear()
+        for a,b,u,v,h,k in q.districts:
+            self.art(k,(a,b,h),u*.93,v*.93)
+        if not q.swamp:
+            for sign in (-1,1):
+                self.building((sign*(w+5),y-19,z),4,5,'beacon')
         walk=[]
+        def court(anchors,path,facade,cuts,datum,tile):
+            # Keep authored turns and split long spans for texture density.
+            from math import ceil
+            points=[anchors[0][0][:2],*path,anchors[1][0][:2]]
+            bank=[]
+            for a,b in zip(points,points[1:]):
+                count=ceil(dist(a,b)/6)
+                for k in range(count):
+                    if not bank and k==0 and a==points[0]:continue
+                    u,v=mix(a,b,k/count)
+                    bank.append((u,v,datum(u,v)))
+            back=self.curtain(bank,anchors)
+            ring=[*bank,*facade[::-1]]
+            extra=[]
+            for _ in range(430):
+                u=q.rng.uniform(-76,76)
+                v=q.rng.uniform(-103,114)
+                if inside(ring,u,v) and margin(ring,u,v)>2 and not any(
+                    inside(c,u,v) or margin(c,u,v)<1.5 for c in cuts):
+                    extra.append((u,v,datum(u,v)))
+            # Set the approach in the floor triangulation, keeping the
+            # doorway and the pool clear of overlapping path geometry.
+            approach=[]
+            if facade is self.sill:
+                sign=1 if q.districts[2][0]>0 else -1
+                spine=([(-19,-54),(-23,-41),(-23,-26),(-21,-14),(-12,-5),(0,6),(0,14)]
+                       if q.swamp else
+                       [(0,-45),(-10,-36),(-14,-24),(-14,-13),(-9,-4),(0,7),(0,16),(0,23)])
+                for dx,dy in spine:
+                    u=sign*dx
+                    approach.append([(u+s,dy,datum(u+s,dy)) for s in (-3,3)])
+                strip=[row[1] for row in approach]+[row[0] for row in reversed(approach)]
+            pts,faces,owners=plane([ring,*cuts]+([strip] if approach else []),extra)
+            if any(len(p)!=3 for p in pts):raise ValueError('Overlapping footprints')
+            for tri,g in zip(faces,owners):
+                paved=approach and len(g)==2 and 0 in g and len(cuts)+1 in g
+                if list(g)==[0] or paved:
+                    f=[pts[i] for i in tri]
+                    self.emit(f,(10 if q.swamp else 16) if paved else tile)
+                    walk.append(f)
+            return back
+        outside=court(self.front,q.front,self.sill,self.cuts,height,8 if q.swamp else 7)
+        if q.swamp:
+            self.cuts.clear()
+            self.pavilion((0,90,z),7)
+            rear=court(self.rear,q.rear,self.exit,self.cuts,lambda u,v:z,16)
+            outside+=self.east+rear+self.west
+
+        else:outside+=self.back
+        self.route(walk+passage)
+        bottom=[(a,b,-18) for a,b,_ in outside]
+        self.band(bottom,outside,9)
+        pts,faces,groups=plane([bottom])
         for tri,g in zip(faces,groups):
-            if 0 not in g or any(0<i<len(rings) for i in g):continue
-            f=[pts[i] for i in tri]
-            if len(g)==1:
-                self.emit(f,tile)
-                walk.append(f)
-            self.emit([bottom(p) for p in reversed(f)],9)
-        for r in rings:
-            dr=offset(r)
-            def flare(row,k):
-                return [(x+k*u,y+k*v,z) for (x,y,z),(u,v) in zip(row,dr)]
-            foot=flare(level(r,-1),.38)
-            self.band(list(map(bottom,r)),foot,9)
-            crest=[]
-            for x,y,z in r:
-                a=sin(x*.087+y*.052+self.q.phase)+cos(y*.125-x*.032)
-                crest.append((x,y,z+.46+max(0,a+.31)*5.4))
-            top=flare(crest,.12)
-            self.band(r,top,9,True)
-            lip=flare(level(crest,.3),.18)
-            self.band(top,lip,8,True)
-            outer=flare(level(crest,.3),.38)
-            self.band(lip,outer,7,True)
-            self.band(foot,outer,9)
-        self.q.roofs=self.roofs
-        self.route(walk)
+            if g:self.emit([pts[i] for i in reversed(tri)],9)
+        q.roofs=self.roofs
+
     def route(self,walk):
         from mathutils import Vector
         links={}
         centers={}
         for i,f in enumerate(walk):
-            a,b,c=map(Vector,f)
+            a,b,c=map(Vector,f[:3])
             if (b-a).cross(c-a).normalized().z<.81:continue
-            centers[i]=tuple((a+b+c)/3)
+            centers[i]=tuple(sum(map(Vector,f),Vector())/len(f))
             for j,p in enumerate(f):
                 links.setdefault(frozenset((p,f[j-1])),[]).append(i)
         def nearest(site):
             x,y,w,d,*_=site
-            return min(centers,key=lambda k:dist(centers[k][:2],(x,y-.75*d)))
+            return min(centers,key=lambda k:dist(centers[k][:2],(x,y)))
         start=nearest(self.q.districts[0])
-        goal=nearest(self.q.districts[-1])
+        target=(0,76,-4) if self.q.swamp else (0,33,5.12)
+        goal=min(centers,key=lambda i:dist(centers[i],target))
         stack=[start]
         seen=set(stack)
         while stack:
@@ -726,7 +809,7 @@ class Model:
                         stack.append(n)
         self.q.entry=centers[start]
         self.q.goal=centers[goal]
-        self.q.reached=goal in seen
+        self.q.reached=goal in seen and dist(centers[goal],target)<8
 
     def valid(self):
         from mathutils.bvhtree import BVHTree
