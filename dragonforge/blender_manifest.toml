@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "dragonforge"
-version = "0.17.1"
+version = "0.18.0"
 name = "DragonForge"
 tagline = "Build painted fantasy landscapes and architectural interiors"
 maintainer = "DragonForge"

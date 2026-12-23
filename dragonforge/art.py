@@ -99,10 +99,42 @@ def paint(p,seed):
             save(j,mix(motif|(abs(r-26)<1.7),gold,mix(r<8,red,shade)))
     save(21,mix((x-32)**2/390+(y-32)**2/74<1,shade*.4,mix(r<25,gold,leaf)))
     # Separate painted panels for the garden, shopping arcade and crypt.
+    # Pixel brush stamps. Each row is drawn top to bottom in the source.
+    def stamp(canvas,rows,inks,left,top,scale):
+        for v,row in enumerate(rows):
+            for u,key in enumerate(row):
+                if key=='.':continue
+                a=left+scale*u
+                b=64-top-scale*v
+                canvas[b-scale:b,a:a+scale]=inks[key]
+    foliage=ground(leaf*.66,.17)
+    sprig=['...l....','..ll..h.','.lhl.hh.','..hghgg.','...ggg..','..h.g.l.','.hh.g.ll','....g...']
+    for v in range(4):
+        for u in range(4):
+            stamp(foliage,sprig,dict(l=leaf*1.2,h=leaf*.93,g=leaf*.44),u*16,v*16,2)
+    save(28,foliage)
     if p==0:
         petals=abs(r-13-7*np.cos(angle*6))<4
         save(6,mix(r<5,gold,mix(petals,red,ground(leaf,.18))))
     elif p==1:
+        icons=[
+         ['.....gggggg.....','...ggwggggwgg...','..gwggggwggggg..','.gggggggggggggg.',
+          '................','.llllllllllllll.','..ll..llll..ll..','.rrrrrrrrrrrrrr.',
+          '..bbbbbbbbbbbb..','.yyyyyyyyyyyyyy.','..gggggggggggg..','...gggggggggg...'],
+         ['.yyyyyyyyyyyyyy.','..gggggggggggg..','..yrryyyyyyrry..','...rryyyyyyrr...',
+          '...yyyyrryyyy...','....yyyrryyy....','....yyyyyyyy....','.....yrryyy.....',
+          '.....yrryyy.....','......yyyy......','.......yy.......','.......yy.......'],
+         ['......wwww......','....wwrrrrww....','...wrrrwwrrrw...','...rrrrrrrrrr...',
+          '..wwwwwwwwwwww..','...gggggggggg...','....gyggyggy....','....ggyggygg....',
+          '.....gyggyg.....','......gygg......','.......gg.......','.......gg.......']]
+        inks=dict(g=gold,w=np.array([255,251,201]),r=red,l=leaf,y=np.array([255,222,99]),b=shade*.58)
+        for i,icon in enumerate(icons):
+            board=mix((y<4)|(y>60),[red,blue,gold][i],ground(shade,.08))
+            stamp(board,icon,inks,8,13,3)
+            save(24+i,board)
+        tread=mix((x<4)|(x>60),gold,mix(y%8<1,blue*.75,
+                   tint(shade,.84+.42*(x%3<1))))
+        save(29,tread)
         neon=abs(abs(x-32)+abs(y-32)-20)<3
         save(6,mix(neon,red*1.5,mix((y%9<2),blue,shade)))
         save(4,mix(x%16<8,ground(red,.09),ground(sand,.1)))
@@ -116,7 +148,7 @@ def paint(p,seed):
 # Three whole repeats inside each padded slot allow faces to cross a repeat
 # without sampling the neighbouring material or requiring shader UV wrapping.
 trim={2,17,15}
-repeat={0,3,4,5,7,8,9,10,12,13,16,19,23}
+repeat={0,3,4,5,7,8,9,10,12,13,16,19,23,28}
 
 def material(cfg):
     n=cfg.res

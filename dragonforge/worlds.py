@@ -18,9 +18,9 @@ def generate(c):
     drawing,paths=sites[c.index]
     districts=[]
     if c.index==1:
-        w,d=rng.choice([(69,49),(55,64),(80,43)])
+        w,d=rng.choice([(35,30),(39,27),(43,34)])
         return SimpleNamespace(c=c,rng=rng,districts=[(0,0,w,d,0,'mall')],
-            phase=rng.random()*6,edges=[],enclosed=False,pitch=1,step=1)
+            phase=rng.random()*6,anchor=rng.choice([(),(0,),(7,),(0,7)]),edges=[],enclosed=False,pitch=1,step=1)
     flip=rng.choice([-1,1])
     for x,y,w,d,h,kind in drawing:
         # Swing whole wings around the main space, preserving local proportions.

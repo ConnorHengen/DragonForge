@@ -66,8 +66,9 @@ class DFSettings(bpy.types.PropertyGroup):
     finish_view:EnumProperty(name='Final view',items=[
         ('OVERVIEW','Overview','See the whole level'),
         ('START','Arrival','View the level from its approach'),
-        ('RETURN','Overlook','Look back toward the approach')],
-        default='OVERVIEW')
+        ('RETURN','Overlook','Look back toward the approach'),
+        ('AUTO','Automatic','Start inside the mall and above outdoor levels')],
+        default='AUTO')
     mode:EnumProperty(name='Output',items=[('ONE','Continuous level',''),('GRID','Spatial chunks',''),('SOURCE','By atlas tile','')])
 
 active=None
@@ -125,6 +126,8 @@ class DFGenerate(bpy.types.Operator):
                 ob.select_set(True)
             c.view_layer.objects.active=self.build.results[0]
             choice=self.build.c.finish_view
+            if choice=='AUTO':
+                choice='START' if self.build.c.index==1 else 'OVERVIEW'
             if choice!='OVERVIEW' and self.area and self.area.type=='VIEW_3D':
                 view=self.area.spaces.active.region_3d
                 eye,goal=[Vector(self.build.position(p)) for p in self.build.overlook]
@@ -134,7 +137,7 @@ class DFGenerate(bpy.types.Operator):
                 view.view_location=goal
                 view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.17.1 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.18.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -179,7 +182,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.17.1'
+    bl_label='DragonForge 0.18.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'

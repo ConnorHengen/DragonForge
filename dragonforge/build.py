@@ -137,7 +137,8 @@ class Builder:
             return (x*self.world.pitch,y*self.world.pitch,z*self.world.step+1.25)
         yield stages[1]
         self.faces=list(surface(self.world,self.charts))
-        self.overlook=eye(self.world.entry),eye(self.world.goal)
+        target=(0,0,3) if self.c.index==1 else self.world.goal
+        self.overlook=eye(self.world.entry),eye(target)
         yield stages[2]
         self.layers.append(self.attributes(self.faces))
         self.temp.append(self.mesh(self.faces,self.c.preset,False))

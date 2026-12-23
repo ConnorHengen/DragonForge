@@ -19,7 +19,7 @@ class Model:
         self.cuts=[]
         self.lights=[]
         self.roofs=set()
-        self.bounds=outline(q)
+        self.bounds=[] if q.c.index==1 else outline(q)
 
     def emit(self,face,tile,uv=None):
         face=tuple(face)
@@ -212,16 +212,201 @@ class Model:
                     else:self.emit(face[::-1] if rows is inside else face,tile)
         self.q.hall=(o,w,d)
 
-    def hall(self,o,w,d,kind):
+    def mall(self):
+        """Two storeys share a perimeter. Portals extrude into tenant spaces,
+        and two opposing escalator decks stitch the gallery to the plaza."""
+        q=self.q
+        rng=q.rng
+        _,_,w,d,*_=q.districts[0]
+        food=rng.choice([-1,1])
+        q.food=food
+        q.ramps=[]
+        q.wings=[]
+        def patch(loop,holes=(),tile=16,flip=False):
+            points,tris,owners=plane([loop,*holes])
+            for tri,g in zip(tris,owners):
+                if list(g)==[0]:
+                    f=[points[i] for i in tri]
+                    self.emit(f[::-1] if flip else f,tile)
+
+        def fixture(face,profile,tile,scale=.76):
+            center=tuple(sum(col)/len(col) for col in zip(*face))
+            inset=[mix(center,p,scale) for p in face]
+            self.band(face,inset,16)
+            self.loft(inset,center,profile,tile)
+
+        def tenant(face,depth,sign):
+            # face runs right to left along the threshold, then up.
+            a,b,c,e=face
+            dx,dy=b[0]-a[0],b[1]-a[1]
+            length=hypot(dx,dy)
+            lo,hi=mix(a,b,.075),mix(a,b,.925)
+            door=[lo,hi,up(hi,4.6),up(lo,4.6)]
+            door[:2]=level(door[:2],.055)
+            self.band(face,door,2)
+            back=[(x-dy*depth/length,y+dx*depth/length,z) for x,y,z in door]
+            self.band(door,back,0)
+            self.emit(back,sign)
+
+        def wing(face,side,upper,north=False):
+            a,b,c,e=face
+            x,y,z=a
+            serving=side==food and not upper and not north
+            length=rng.choice([30,35,41])
+            def local(t,v,h):
+                return (-v,d+t,h) if north else (x+side*t,v,h)
+            q.wings.append(local(length-4,0,z))
+            def section(t,r):
+                return [local(t,v,h) for v,h in [(side*r,z),(-side*r,z),(-side*r,z+6),(side*r,z+6)]]
+            # Narrow arcade opens into a wider anchor hall.
+            prev=section(0,5)
+            prev=level(prev,.07)
+            self.band(face,prev,17)
+            for j,(t,r) in enumerate([(7,5),(12,11),(18,11),(length-6,11),(length,11)]):
+                row=level(section(t,r),.07)
+                for k in range(4):
+                    n=(k+1)%4
+                    f=[prev[k],prev[n],row[n],row[k]]
+                    if k==2:
+                        self.roofs.add(len(self.faces))
+                        self.emit(f,19 if j>=2 else 0)
+                    elif k in (1,3) and j>=2:
+                        # Orient the reveal along the floor.
+                        if k==1:f=f[3:]+f[:3]
+                        else:f=f[1:]+f[:1]
+                        if serving:
+                            # A projecting concession counter and striped fascia.
+                            mid=mix(f[0],f[2],.5)
+                            front=[mix(mid,p,.91) for p in f]
+                            self.band(f,front,4)
+                            self.emit(front,22+j,[(0,0),(1,0),(1,1),(0,1)])
+                        else:tenant(f,3,6 if j==3 else 15)
+                    elif k==0 and j>=2 and serving:
+                        if j==2:
+                            middle=mix(f[0],f[1],.5)
+                            middle=mix(middle,mix(f[2],f[3],.5),.1)
+                            self.emit([f[0],f[1],middle],16)
+                            for l,h in zip([0,.13,.31,.45,.55,.69,.87],[.13,.31,.45,.55,.69,.87,1]):
+                                self.emit([mix(f[3],f[2],l),middle,mix(f[3],f[2],h)],16)
+                            self.emit([f[1],f[2],middle],16)
+                            self.emit([f[3],f[0],middle],16)
+                            continue
+                        # Divide the court into seating aisles and serving counters.
+                        for l,h in zip([0,.13,.31,.45,.55,.69,.87],[.13,.31,.45,.55,.69,.87,1]):
+                            quad=[mix(f[0],f[1],l),mix(f[0],f[1],h),
+                                  mix(f[3],f[2],h),mix(f[3],f[2],l)]
+                            if l in (0,.87):fixture(quad,[(1,1.1,3),(1.04,1.27,17)],16,.91)
+                            elif l in (.31,.55):fixture(quad,[(.35,.16,14),(.22,1,0),(1,1.13,4)],16,.54)
+                            else:self.emit(quad,16)
+                    else:self.emit(f,16 if k==0 else 0)
+                prev=row
+            if serving:
+                center=mix(prev[0],prev[2],.5)
+                self.cap([mix(prev[0],prev[1],s) for s in [0,.13,.31,.45,.55,.69,.87,1]]+prev[2:],center,3)
+                for poly,_ in self.faces[-10:]:
+                    self.charts[poly]=[((11-side*v)/7.5,(h-z)/6.2) for u,v,h in poly]
+            else:self.emit(prev,6)
+
+        south=[(-w+6,-d),(-23,-d),(-16,-d),(-8,-d),(8,-d),(16,-d),(23,-d),(w-6,-d)]
+        east=[(w,-d+6),(w,-11),(w,11),(w,d-6)]
+        half=south+east
+        wall=[(x,y,0) for x,y in half+[(-x,-y) for x,y in half]]
+        gallery=[(x*.79,y*.76,7) for x,y,z in wall]
+        soffit=level(gallery,-.85)
+        self.band(level(wall,6.15),soffit,0,True)
+        def guard(face,tile):
+            # Keep the original four perimeter edges for a welded landing.
+            def pt(u,v):return mix(mix(face[0],face[1],u),mix(face[3],face[2],u),v)
+            if tile==16:
+                inset=[pt(.025,.89),pt(.975,.89),pt(.975,.985),pt(.025,.985)]
+                self.band(face,inset,16)
+                self.band(inset,level(inset,.81),3)
+                self.band(level(inset,.81),level(inset,.94),14)
+                self.emit(level(inset,.94),17)
+            else:
+                center=[pt(.09,.01),pt(.91,.01),pt(.91,.99),pt(.09,.99)]
+                self.emit(center,29,[(0,0),(1,0),(1,1),(0,1)])
+                for n in range(4):
+                    k=(n+1)%4
+                    side=[face[n],face[k],center[k],center[n]]
+                    if n%2:
+                        inset=[mix(mix(side[0],side[2],.5),v,.965) for v in side]
+                        self.band(side,inset,14)
+                        side=inset
+                        self.band(side,level(side,.72),3)
+                        self.band(level(side,.72),level(side,.84),2)
+                        self.emit(level(side,.84),14)
+                    else:self.emit(side,14)
+        for j,a in enumerate(wall):
+            k=(j+1)%len(wall)
+            b=wall[k]
+            for h in (0,7):
+                face=[up(b,h),up(a,h),up(a,h+6.15),up(b,h+6.15)]
+                if j%12==9:wing(face,1 if j==9 else -1,h)
+                elif j==15 and h in q.anchor:wing(face,1,h,True)
+                else:tenant(face,4.3,15 if j%3 else 6)
+            deck=[up(a,7),up(b,7),gallery[k],gallery[j]]
+            if j in (1,13):self.emit(deck,16)
+            else:guard(deck,16)
+            fascia=[gallery[j],gallery[k],soffit[k],soffit[j]]
+            if j in (1,13):
+                # The last horizontal quad replaces a matching cut in the floor.
+                prev=fascia
+                direction=1 if j==1 else -1
+                route=[]
+                for i in range(10):
+                    t=min(1,i/8)
+                    height=7-6.15*t
+                    y=a[1]*.76+direction*i*2.5
+                    row=[(p[0],y,height) for p in gallery[j:j+2]]
+                    row+=level(row[::-1],-.85)
+                    if i==9:row[:2]=level(row[:2],-.73)
+                    route.append(mix(row[0],row[1],.5))
+                    if i:
+                        for l,tile in enumerate([23,17,10,17]):
+                            n=(l+1)%4
+                            f=[prev[l],prev[n],row[n],row[l]]
+                            if i==9 and l==2:self.socket(f[::-1])
+                            elif l==0:guard(f,29)
+                            else:self.emit(f,tile)
+                    prev=row
+                self.emit(row,2)
+                q.ramps.append(route)
+            else:self.emit(fascia,2)
+
+        fountain=self.socket(ellipse((0,0,0),8,6,24))
+        self.loft(fountain,(0,0,0),[(1,.53,17),(.9,.53,16),(.82,.36,12),
+                  (.22,.36,12),(.19,2.4,13),(.51,2.8,2),(.46,3,12),(.1,3,12),(.06,5,13)],14)
+        patch(wall,self.cuts)
+        start=len(self.faces)
+        ceiling=level(wall,13.15)
+        glass=ellipse((0,0,17),17,12,32)
+        patch(ceiling,[level(glass,-3.85)],0,True)
+        self.band(level(glass,-3.85),glass,19,True)
+        # Return the atrium opening through the shell at the skylight.
+        outer=ellipse((0,20,-3),w+52,d+32,48,.32)
+        self.cap(outer,(0,0,-3),10,True)
+        roof=level(outer,20)
+        self.band(outer,roof,10)
+        patch(roof,[glass],3)
+        self.roofs.update(range(start,len(self.faces)))
+        q.roofs=self.roofs
+        q.hall=((0,0,0),w+40,d)
+        q.entry=(0,-d+4,0)
+        q.goal=(food*(w+18),0,.07)
+        q.prom=gallery
+        q.reached=all(abs(a[2]-b[2])<.45*dist(a[:2],b[:2])
+                      for route in q.ramps for a,b in zip(route,route[1:]))
+
+    def hotel(self,o,w,d):
         """Street shell, inset rooms, rising promenade and central court."""
-        mall=kind=='mall'
         n=48
-        base=self.socket(ellipse(o,w,d,n,.52 if mall else .69))
+        base=self.socket(ellipse(o,w,d,n,.69))
         def ring(radius,z):
             return [up(mix(o,p,radius),z) for p in base]
         wall=0
         floor=16
-        height=17 if mall else 14
+        height=14
         rim=ring(.76,0)
         inner=ring(.51,0)
         south=36
@@ -244,7 +429,28 @@ class Model:
             for k,t in enumerate([floor,wall,2,wall]):
                 l=(k+1)%4
                 self.emit([door[k],door[l],back[l],back[k]],t)
-            self.emit(back,6 if j%3==0 else 15)
+            if style==17:
+                # Narrow vestibule opening onto a furnished guest chamber.
+                jamb=[mix(back[0],back[1],t) for t in (.22,.78)]
+                jamb=level(jamb,.04)+level(jamb[::-1],3.42)
+                self.band(back,jamb,5)
+                def extend(p,f):
+                    return (o[0]+(p[0]-o[0])*f,o[1]+(p[1]-o[1])*f,p[2])
+                threshold=[extend(p,1.05) for p in jamb]
+                self.band(jamb,threshold,5)
+                far=[extend(p,1.27) for p in back]
+                near=[extend(p,1.07) for p in back]
+                self.band(threshold,near,0)
+                room=[near[0],near[1],far[1],far[0]]
+                center=mix(room[0],room[2],.56)
+                bed=[mix(center,p,.55) for p in room]
+                self.band(room,bed,5)
+                self.loft(bed,center,[(1,.42,5),(.97,.69,0),(.93,.72,4)],4)
+                for i in (1,2,3):
+                    k=(i+1)%4
+                    self.emit([near[i],near[k],far[k],far[i]],0)
+                self.emit(far,15)
+            else:self.emit(back,6 if j%3==0 else 15)
         top=ring(1,height)
         for j in range(n):
             k=(j+1)%n
@@ -283,11 +489,11 @@ class Model:
                        up(mix(mid,b,.76),11.7),up(mix(mid,a,.76),11.7)]
                 self.band(f,frame,wall)
                 self.emit(frame,15)
-                if rise(j)==rise(k) and (mall or j%2==0):
+                if rise(j)==rise(k) and j%2==0:
                     chamber(B,A,crown[j],crown[k],up(mix(o,b,.95),rise(k)+.08),
                             up(mix(o,a,.95),rise(j)+.08),2)
                 else:
-                    self.emit([B,A,crown[j],crown[k]],15 if mall else wall)
+                    self.emit([B,A,crown[j],crown[k]],wall)
             self.emit([A,B,D,C],16)
             if rise(j)==rise(k)==6:
                 chamber(inner[k],inner[j],C,D,up(q,.08),up(p,.08),17)
@@ -305,21 +511,18 @@ class Model:
             prev=row
         self.cap(prev,up(o,height+5),19,True)
         rows=[(1.03,.6,2),(1.04,1,14),(.84,4,3),(.76,4.5,17),(.7,5,4),(.5,7,4)]
-        if mall:
-            self.loft(top,up(o,height),rows,3)
-        else:
-            prev=top
-            for size,h,t in rows:
-                row=ring(size,height+h)
-                self.band(prev,row,t)
-                prev=row
-            self.band(prev,ring(.39,height+7),17)
-            dome=ellipse(up(o,height+8),w*.31,w*.31,48)
-            self.band(ring(.39,height+7),dome,4)
-            self.loft(dome,up(o,height+8),[(1,1,14),(.98,3,15),(.95,4,17),
-                      (.83,7,3),(.53,10,3),(.21,12,3),(.15,13,14),(.02,16,14)],14)
+        prev=top
+        for size,h,t in rows:
+            row=ring(size,height+h)
+            self.band(prev,row,t)
+            prev=row
+        self.band(prev,ring(.39,height+7),17)
+        dome=ellipse(up(o,height+8),w*.31,w*.31,48)
+        self.band(ring(.39,height+7),dome,4)
+        self.loft(dome,up(o,height+8),[(1,1,14),(.98,3,15),(.95,4,17),
+                  (.83,7,3),(.53,10,3),(.21,12,3),(.15,13,14),(.02,16,14)],14)
         self.roofs.update(range(start,len(self.faces)))
-        # A sunken crypt, garden reception rotunda or tiered fountain.
+        # Hotel reception rotunda.
         prev=inner
         for radius,z,t in [(.4,0,16),(.35,0,2),(.23,0,16),(.16,0,16)]:
             row=ring(radius,z)
@@ -327,24 +530,16 @@ class Model:
                 k=(j+1)%n
                 face=[prev[j],prev[k],row[k],row[j]]
                 if radius==.23 and j in (0,5,11,12,18,23,24,29,42,47):
-                    # Planting islands in the concourse and gilded lobby piers.
+                    # Gilded lobby piers.
                     center=tuple(sum(c)/4 for c in zip(*face))
                     bed=[mix(center,p,.77) for p in face]
                     self.band(face,bed,t)
-                    if mall:
-                        profile=[(1,.58,4),(.95,.71,17),(.74,.74,7),(.3,.98,8),
-                                 (.22,4.6,23),(1.12,5.34,8),(.4,6,7)]
-                    else:
-                        profile=[(1,.42,17),(.7,.69,14),(.63,5,0),(1,5.46,2),
-                                 (.93,5.77,14),(.02,7,3)]
-                    self.loft(bed,center,profile,7 if mall else 14)
+                    profile=[(1,.42,17),(.7,.69,14),(.63,5,0),(1,5.46,2),
+                             (.93,5.77,14),(.02,7,3)]
+                    self.loft(bed,center,profile,14)
                 else:self.emit(face,t)
             prev=row
-        if mall:
-            self.loft(prev,o,[(.96,.46,17),(.86,.46,16),(.8,.27,12),(.32,.27,12),
-                (.26,2.6,13),(.53,3,17),(.49,3.3,12),(.1,3.3,12),(.08,6,13)],14)
-        else:
-            self.loft(prev,o,[(.93,.18,17),(.6,.18,4),(.48,1.1,5),(.5,1.3,14)],5)
+        self.loft(prev,o,[(.93,.18,17),(.6,.18,4),(.48,1.1,5),(.5,1.3,14)],5)
         self.q.hall=(o,w,d)
         self.q.prom=[mix(a,b,.5) for a,b in zip(edge,landing)]
 
@@ -365,6 +560,48 @@ class Model:
             prev=row
         self.cap(prev,up(o,-.32),12)
 
+    def palm(self,o,r,angle):
+        # Flared root, leaning segmented trunk and eight folded fronds.
+        h=2.28*r
+        def axis(t):
+            lean=.34*r*t*t
+            return (o[0]+lean*cos(angle),o[1]+lean*sin(angle),o[2]+h*t)
+        prev=self.socket(ellipse(o,.25*r,.25*r,32))
+        for t,size in [(.08,.17),(.14,.13),(.4,.104),(.69,.09),(.95,.082),(1,.145)]:
+            row=ellipse(axis(t),size*r,size*r,32)
+            self.band(prev,row,23)
+            prev=row
+        x,y,z=axis(1)
+        for length,height,tile in [(1,-.06,8),(.81,.18,7),(.38,.33,7)]:
+            row=[]
+            for j in range(32):
+                a=2*pi*j/32
+                spread=[.22,.8,1,.8][j%4]
+                rad=r*(.14+length*spread*(.91+.09*cos(3*a+angle)))
+                lift=r*(height+(.085 if j%4==2 and tile==7 else 0))
+                row.append((x+rad*cos(a),y+rad*sin(a),z+lift))
+            self.band(prev,row,tile)
+            prev=row
+        self.cap(prev,(x,y,z+.50*r),7)
+
+    def hedge(self,o,r,angle,arc):
+        # Closed curved parterres with a dark foot and rounded leaf canopy.
+        def row(width,z):
+            points=[]
+            for side in (1,-1):
+                for i in (range(15) if side==1 else range(14,-1,-1)):
+                    a=angle+arc*(i/14-.5)
+                    s=r+side*width*(.58 if i in (0,14) else 1)
+                    points.append((o[0]+s*cos(a),o[1]+s*sin(a),o[2]+z))
+            return points
+        last=self.socket(row(.77,0))
+        for width,z,t in [(1,.3,8),(1.04,2.25,8),(.86,2.8,28),(.5,3.03,28)]:
+            nxt=row(width,z)
+            self.band(last,nxt,t)
+            last=nxt
+        for j in range(14):
+            self.emit([last[j],last[j+1],last[-2-j],last[-1-j]],28)
+
     def art(self,kind,o,w,d):
         x,y,z=o
         def at(u,v):return (x+w*u,y+d*v,z)
@@ -372,11 +609,10 @@ class Model:
             self.feature(o,w*.64,d*.61,[(.88,-.36,8),(.7,-.36,12)],12,28)
             self.crossing(o,w*.86,1.55,min(w*.14,3.5),0,5)
         elif kind=='tomb':self.crypt(o,w*.86,d*.81)
-        elif kind in ('hotel','mall'):
-            self.hall(o,w*(.92 if kind=='mall' else .69),d*(.92 if kind=='mall' else .64),kind)
-            if kind=='hotel':
-                for sign in (-1,1):
-                    self.building(at(.8*sign,-.44),w*.108,d*.185,'beacon')
+        elif kind=='hotel':
+            self.hotel(o,w*.69,d*.64)
+            for sign in (-1,1):
+                self.building(at(.8*sign,-.44),w*.108,d*.185,'beacon')
         elif kind in ('gazebo','vault','altar'):
             self.pavilion(o,min(w,d)*.5)
         elif kind=='falls':
@@ -401,16 +637,18 @@ class Model:
                 self.feature((x+radius*cos(a),y+radius*sin(a),z),pad,pad,
                              [(.85,h*.8,9),(1,h,17)],16,10)
         elif kind=='maze':
-            for i in range(-2,3):
-                self.feature(at(i*.27,.13*(-1)**i),.93,d*.48,[(1,2.8,8),(.85,3.3,7)],7,16,.48)
+            size=min(w,d)
+            for ring in range(2):
+                for j in range(3):
+                    self.hedge(o,size*(.36+.35*ring),2*pi*j/3+ring*pi/3+self.q.phase,1.31+.24*ring)
+            self.pavilion(o,size*.18)
         else:
-            for i in range(6):
-                a=i*pi/3
-                pt=at(.57*cos(a),.55*sin(a))
-                self.feature(pt,1.05,1.05,[(.62,.7,23),(.42,5+i%3,23),
-                     (2.75,5.5+i%3,8),(.59,7+i%3,7)],7,10)
+            for i in range(5):
+                a=i*2*pi/5+self.q.phase
+                self.palm(at(.56*cos(a),.55*sin(a)),min(w,d)*(.166+.024*sin(3*a)),a)
 
     def build(self):
+        if self.q.c.index==1:return self.mall()
         sites=self.q.districts
         def height(x,y):
             weights=[(2+hypot(x-u,y-v))**-3 for u,v,*_ in sites]
@@ -462,12 +700,6 @@ class Model:
             self.band(foot,outer,9)
         self.q.roofs=self.roofs
         self.route(walk)
-        if self.q.c.index==1:
-            self.q.entry=self.q.prom[36]
-            self.q.goal=self.q.prom[12]
-            self.q.reached=all(abs(b[2]-a[2])<.7*dist(a[:2],b[:2])
-                               for a,b in zip(self.q.prom,self.q.prom[1:]))
-
     def route(self,walk):
         from mathutils import Vector
         links={}
