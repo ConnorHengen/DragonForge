@@ -37,10 +37,26 @@ def show_atlas(space,scale):
     view.view_distance=133*scale
 
 
+# Blender saves enum numbers in .blend files. Keep the 0.17 assignments
+# stable even when the dropdown is reordered or new presets are added.
+PRESET_IDS={'Hotel Gardens':0,'Mummy Mau Mall':1,'Swamp Tomb':2}
+
+def repair_preset(settings):
+    if settings.preset not in names:
+        settings.preset='Hotel Gardens'
+        return True
+    return False
+
+@bpy.app.handlers.persistent
+def repair_loaded_presets(_):
+    for scene in bpy.data.scenes:
+        if scene.is_editable and scene.is_property_set('dragonforge'):
+            repair_preset(scene.dragonforge)
+
 class DFSettings(bpy.types.PropertyGroup):
     hide_previous:bpy.props.BoolProperty(name='Hide previous levels in viewport',default=True,
         description='Keep earlier DragonForge output in the file and hide it in this view layer')
-    preset:EnumProperty(name='Level preset',items=[(n,n,'') for n in names])
+    preset:EnumProperty(name='Level preset',items=[(n,n,'',PRESET_IDS[n]) for n in names],default='Hotel Gardens')
     seed:IntProperty(name='Seed',default=17,min=0)
     scale:FloatProperty(name='Level scale',default=1,min=.05,max=20)
     jump_height:FloatProperty(name='Jump height',default=1.1,min=.5,max=3)
@@ -64,6 +80,8 @@ class DFGenerate(bpy.types.Operator):
     def execute(self,c):
         global active
         s=c.scene.dragonforge
+        if repair_preset(s):
+            self.report({'WARNING'},'Saved preset unavailable. Using Hotel Gardens.')
         cfg=SimpleNamespace(**{k:getattr(s,k) for k in DFSettings.__annotations__})
         cfg.index=names.index(cfg.preset)
         cfg.res=int(cfg.resolution)
@@ -116,7 +134,7 @@ class DFGenerate(bpy.types.Operator):
                 view.view_location=goal
                 view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.17.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.17.1 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -161,7 +179,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.17.0'
+    bl_label='DragonForge 0.17.1'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
@@ -187,6 +205,8 @@ classes=(DFSettings,DFGenerate,DFControl,DRAGONFORGE_MT_uninstall,DFPanel)
 def register():
     for cls in classes:bpy.utils.register_class(cls)
     bpy.types.Scene.dragonforge=PointerProperty(type=DFSettings)
+    bpy.app.handlers.load_post.append(repair_loaded_presets)
 def unregister():
+    bpy.app.handlers.load_post.remove(repair_loaded_presets)
     del bpy.types.Scene.dragonforge
     for cls in reversed(classes):bpy.utils.unregister_class(cls)
