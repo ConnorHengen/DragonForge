@@ -9,7 +9,7 @@ import sys
 # before importing any new consumer, including during recovery from a failed load.
 def _load_modules():
     invalidate_caches()
-    for name in ('art','mapping','contours','worlds','model','build'):
+    for name in ('art','mapping','contours','worlds','model','provinces','build'):
         qualified = f'{__package__}.{name}'
         cached = sys.modules.get(qualified)
         globals()[name] = reload(cached) if cached is not None else import_module(qualified)
@@ -39,11 +39,14 @@ def show_atlas(space,scale):
 
 # Blender saves enum numbers in .blend files. Keep the 0.17 assignments
 # stable even when the dropdown is reordered or new presets are added.
-PRESET_IDS={'Hotel Gardens':0,'Mummy Mau Mall':1,'Swamp Tomb':2}
+PRESET_IDS={'Haunted Hippo Hotel':0,'Mummy Mau Mall':1,'Tomb Toad Tomb':2,
+            'Cursed Cobra Crypt':103,'Voodoo Vulture Valley':104,
+            'JarHead Jungle':105,'Necro Nilecrocodile Nautical Marina':106,
+            'Skeletal Scarab Silos Farm':107}
 
 def repair_preset(settings):
     if settings.preset not in names:
-        settings.preset='Hotel Gardens'
+        settings.preset='Haunted Hippo Hotel'
         return True
     return False
 
@@ -56,7 +59,7 @@ def repair_loaded_presets(_):
 class DFSettings(bpy.types.PropertyGroup):
     hide_previous:bpy.props.BoolProperty(name='Hide previous levels in viewport',default=True,
         description='Keep earlier DragonForge output in the file and hide it in this view layer')
-    preset:EnumProperty(name='Level preset',items=[(n,n,'',PRESET_IDS[n]) for n in names],default='Hotel Gardens')
+    preset:EnumProperty(name='Level preset',items=[(n,n,'',PRESET_IDS[n]) for n in names],default='Haunted Hippo Hotel')
     seed:IntProperty(name='Seed',default=17,min=0)
     scale:FloatProperty(name='Level scale',default=1,min=.05,max=20)
     jump_height:FloatProperty(name='Jump height',default=1.1,min=.5,max=3)
@@ -82,7 +85,7 @@ class DFGenerate(bpy.types.Operator):
         global active
         s=c.scene.dragonforge
         if repair_preset(s):
-            self.report({'WARNING'},'Saved preset unavailable. Using Hotel Gardens.')
+            self.report({'WARNING'},'Saved preset unavailable. Using Haunted Hippo Hotel.')
         cfg=SimpleNamespace(**{k:getattr(s,k) for k in DFSettings.__annotations__})
         cfg.index=names.index(cfg.preset)
         cfg.res=int(cfg.resolution)
@@ -127,7 +130,7 @@ class DFGenerate(bpy.types.Operator):
             c.view_layer.objects.active=self.build.results[0]
             choice=self.build.c.finish_view
             if choice=='AUTO':
-                choice='START' if self.build.c.index==1 else 'OVERVIEW'
+                choice='START' if self.build.c.index in (1,3) else 'OVERVIEW'
             if choice!='OVERVIEW' and self.area and self.area.type=='VIEW_3D':
                 view=self.area.spaces.active.region_3d
                 eye,goal=[Vector(self.build.position(p)) for p in self.build.overlook]
@@ -137,7 +140,7 @@ class DFGenerate(bpy.types.Operator):
                 view.view_location=goal
                 view.view_distance=(goal-eye).length
             count=sum(len(ob.data.polygons) for ob in self.build.results)
-            self.report({'INFO'},f'DragonForge 0.20.0 • {count:,} triangles • packed atlas')
+            self.report({'INFO'},f'DragonForge 0.21.0 • {count:,} triangles • packed atlas')
             return {'FINISHED'}
         except Exception as err:
             self.cancel(c)
@@ -182,7 +185,7 @@ class DRAGONFORGE_MT_uninstall(bpy.types.Menu):
 
 
 class DFPanel(bpy.types.Panel):
-    bl_label='DragonForge 0.20.0'
+    bl_label='DragonForge 0.21.0'
     bl_idname='DF_PT_builder'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'

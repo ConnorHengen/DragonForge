@@ -23,13 +23,13 @@ with tempfile.TemporaryDirectory() as tmp:
     install(Path(__file__).resolve().parents[1]/'DragonForge.zip')
     import bl_ext.user_default.dragonforge as d
     assert bpy.ops.dragonforge.generate()=={"RUNNING_MODAL"}
-    assert d.active.build.c.preset=="Hotel Gardens"
+    assert d.active.build.c.preset=="Haunted Hippo Hotel"
     assert d.active.build.c.index==0
     list(d.active.steps)
     assert d.active.build.results[0].data.polygons
     d.active.cancel(bpy.context)
     bpy.ops.wm.open_mainfile(filepath=path)
-    assert all(s.dragonforge.preset=='Hotel Gardens' for s in bpy.data.scenes)
+    assert all(s.dragonforge.preset=='Haunted Hippo Hotel' for s in bpy.data.scenes)
     settings=bpy.context.scene.dragonforge
     assert settings.seed==42
     for name in d.names:

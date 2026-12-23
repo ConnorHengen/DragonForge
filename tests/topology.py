@@ -13,6 +13,10 @@ def route_checks(tree,builder):
     from mathutils import Vector
     q=builder.world
     assert q.reached
+    assert q.pillars and all(len(set(loop))==8 for loop in q.pillars)
+    if builder.c.index==1:
+        for ring,radius in ((q.oculus,14),(q.fountain,7)):
+            assert all(abs(x*x+y*y-radius**2)<1e-5 for x,y,z in ring)
     for x,y,z in (q.entry,q.goal):
         a=Vector(builder.position((x*q.pitch,y*q.pitch,z*q.step+.48*q.step)))
         hit=tree.ray_cast(a,Vector((0,0,-1)),q.step*builder.c.scale)[0]
@@ -68,6 +72,7 @@ def verify(mesh,builder):
     route_checks(tree,builder)
     bm.free()
 
+atlas_hashes=set()
 for seed in ((17,0,42) if '--extended' in sys.argv else (17,)):
     for index,name in enumerate(names):
         print(name,seed,flush=True)
@@ -76,4 +81,9 @@ for seed in ((17,0,42) if '--extended' in sys.argv else (17,)):
         list(b.run())
         ob,=b.results
         verify(ob.data,b)
+        if seed==17:
+            pixels=ob.data.materials[0].node_tree.nodes.active.image.pixels
+            signature=hash(tuple(pixels[:]))
+            assert signature not in atlas_hashes
+            atlas_hashes.add(signature)
         bpy.data.objects.remove(ob,do_unlink=True)

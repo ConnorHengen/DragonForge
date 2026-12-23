@@ -2,11 +2,17 @@
 from random import Random
 from math import pi
 from types import SimpleNamespace
-names=['Hotel Gardens','Mummy Mau Mall','Swamp Tomb']
+names=['Haunted Hippo Hotel','Mummy Mau Mall','Tomb Toad Tomb',
+       'Cursed Cobra Crypt','Voodoo Vulture Valley','JarHead Jungle',
+       'Necro Nilecrocodile Nautical Marina','Skeletal Scarab Silos Farm']
 
 def generate(c):
     rng=Random(6719*c.index+c.seed)
     q=SimpleNamespace(c=c,rng=rng,pitch=1,step=1)
+    if c.index>=3:
+        q.phase=rng.uniform(0,2*pi)
+        q.swamp=c.index in (4,5)
+        return q
     if c.index==1:
         w,d=rng.choice([(35,30),(39,27),(43,34)])
         q.districts=[(0,0,w,d,0,'mall')]

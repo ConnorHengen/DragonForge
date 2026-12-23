@@ -14,6 +14,7 @@ def ellipse(o,w,d,n=20,power=1):
 class Model:
     def __init__(self,q,charts):
         self.q=q
+        q.pillars=[]
         self.faces=[]
         self.charts=charts
         self.cuts=[]
@@ -54,9 +55,39 @@ class Model:
     def feature(self,o,w,d,rows,tile,n=16,power=1):
         self.loft(self.socket(ellipse(o,w,d,n,power)),o,rows,tile)
 
-    def column(self,o,r,h,t=0):
-        self.feature(o,r,r,[(1,.34,0),(.88,.56,17),(.64,.88,t),(.51,h-.85,t),
-            (.83,h-.46,2),(1,h-.21,14),(1,h,17)],16,10)
+    def pillar(self,base,h,ceiling=None):
+        """Bevel four-sided sockets to true eight-edge shaft loops."""
+        center=tuple(sum(c)/len(c) for c in zip(*base))
+        def octagon(face):
+            return [mix(center,mix(face[i-1],face[i],u),.87)
+                    for i in range(4) for u in (.25,.75)]
+        def adapter(face,ring,reverse=False):
+            for i in range(4):
+                a,b,c=ring[2*i],ring[2*i+1],ring[(2*i+2)%8]
+                for f in ([face[i-1],face[i],b,a],[face[i],c,b]):
+                    self.emit(f[::-1] if reverse else f,14)
+        shape=octagon(base) if len(base)==4 else base
+        if len(base)==4:adapter(base,shape)
+        assert len(shape)==8
+        self.q.pillars.append(shape)
+        # Shaft taper, neck, spread, abacus, body and collar materials.
+        taper,neck,bell,cap,body,collar=[
+            (.64,.56,.96,.9,0,2),(.76,.74,.86,1,16,2),
+            (.83,.61,1,.79,10,8),(.55,.44,1,.94,10,17),
+            (.7,.42,.77,.97,9,14),(.56,.66,.98,.72,23,8),
+            (.69,.62,.83,.99,5,17),(.82,.75,.94,.8,0,5)][self.q.c.index]
+        rows=[(1,.07,10),(.93,.1,14),(taper,.15,collar),(neck,.7,body),
+              (neck+.07,.74,14),(neck,.77,collar),(bell,.91,2),(cap,.95,14),(cap,1,collar)]
+        prev=shape
+        for size,z,t in rows:
+            row=[up(mix(center,p,size),h*z) for p in shape]
+            self.band(prev,row,t)
+            prev=row
+        if ceiling is None:self.cap(prev,up(center,h),14)
+        else:adapter(ceiling,prev,True)
+
+    def column(self,o,r,h):
+        self.pillar(self.socket(ellipse(o,r,r,8)),h)
 
     def pavilion(self,o,r):
         base=self.socket(ellipse(o,r,r,32))
@@ -74,13 +105,7 @@ class Model:
                 self.emit(a,16)
                 self.emit(b[::-1],0)
             else:
-                center=mix(a[0],a[2],.5)
-                prev=a
-                for size,h,t in [(.87,.4,2),(.54,.68,0),(.5,4,0),(.89,4.65,2)]:
-                    ring=[up(mix(center,p,size),h) for p in a]
-                    self.band(prev,ring,t)
-                    prev=ring
-                self.band(prev,b,14)
+                self.pillar(a,5,b)
         self.loft(roof,up(o,5.32),[(1.09,.5,2),(.92,1,3),(.48,2.7,3),(.2,4,3),(.12,4.3,14),(.03,5.6,14)],14)
 
     def building(self,o,w,d,kind):
@@ -446,13 +471,18 @@ class Model:
                 q.ramps.append(route)
             else:self.emit(fascia,2)
 
-        fountain=self.socket(ellipse((0,0,0),8,6,24))
+        for side in (-1,1):
+            for y in (-13,13):
+                self.column((side*10,y,0),1.12,8)
+        fountain=self.socket(ellipse((0,0,0),7,7,32))
+        q.fountain=fountain
         self.loft(fountain,(0,0,0),[(1,.53,17),(.9,.53,16),(.82,.36,12),
                   (.22,.36,12),(.19,2.4,13),(.51,2.8,2),(.46,3,12),(.1,3,12),(.06,5,13)],14)
         patch(wall,self.cuts)
         start=len(self.faces)
         ceiling=level(wall,13.15)
-        glass=ellipse((0,0,17),17,12,32)
+        glass=ellipse((0,0,17),14,14,32)
+        q.oculus=glass
         patch(ceiling,[level(glass,-3.85)],0,True)
         self.band(level(glass,-3.85),glass,19,True)
         # Return the atrium opening through the shell at the skylight.
@@ -501,7 +531,7 @@ class Model:
         patch(roof,roofs,0)
         prev=crown
         for radius,h,t in [(1,1,2),(.94,2,3),(.83,2.4,17),(.7,4,19)]:
-            row=ellipse((0,0,17+h),(w-2)*radius,(d-2)*radius,32,.58)
+            row=ellipse((0,0,17+h),16,16,32) if t==19 else ellipse((0,0,17+h),(w-2)*radius,(d-2)*radius,32,.58)
             self.band(prev,row,t)
             prev=row
         self.band(prev,glass,3)
@@ -763,9 +793,7 @@ class Model:
                     center=tuple(sum(c)/4 for c in zip(*face))
                     bed=[mix(center,p,.77) for p in face]
                     self.band(face,bed,t)
-                    profile=[(1,.42,17),(.7,.69,14),(.63,5,0),(1,5.46,2),
-                             (.93,5.77,14),(.02,7,3)]
-                    self.loft(bed,center,profile,14)
+                    self.pillar(bed,5.8)
                 else:self.emit(face,t)
             prev=row
         self.loft(prev,o,[(.93,.18,17),(.6,.18,4),(.48,1.1,5),(.5,1.3,14)],5)
@@ -971,6 +999,9 @@ class Model:
     def build(self):
         q=self.q
         if q.c.index==1:return self.mall()
+        if q.c.index>=3:
+            from .provinces import build_province
+            return build_province(self)
         sites=q.districts+[q.landmark]
         def height(x,y):
             weights=[(2+hypot(x-u,y-v))**-3 for u,v,*_ in sites]
@@ -987,6 +1018,9 @@ class Model:
         self.cuts.clear()
         for a,b,u,v,h,k in q.districts:
             self.art(k,(a,b,h),u*.93,v*.93)
+        for sign in (-1,1):
+            for u,v in ([(10,10),(15,10)] if q.swamp else [(9,17),(16,17)]):
+                self.column((sign*u,v,z),1.32,8 if q.swamp else 9)
         if not q.swamp:
             for sign in (-1,1):
                 self.building((sign*(w+5),y-19,z),4,5,'beacon')
@@ -1067,10 +1101,11 @@ class Model:
             for j,p in enumerate(f):
                 links.setdefault(frozenset((p,f[j-1])),[]).append(i)
         def nearest(site):
+            if self.q.c.index>=3:return min(centers,key=lambda k:dist(centers[k],site[:3]))
             x,y,w,d,*_=site
             return min(centers,key=lambda k:dist(centers[k][:2],(x,y)))
         start=nearest(self.q.districts[0])
-        target=(0,76,-4) if self.q.swamp else (0,33,5.12)
+        target=getattr(self.q,'destination',(0,76,-4) if self.q.swamp else (0,33,5.12))
         goal=min(centers,key=lambda i:dist(centers[i],target))
         stack=[start]
         seen=set(stack)

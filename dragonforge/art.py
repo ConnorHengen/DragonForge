@@ -4,7 +4,12 @@ import bpy
 palettes=[
 'ffdfa6 cd506a 417ac0 59346e 64b551 29c6c4',
 'f3ccb0 f26192 26bec4 34255a 4ca199 497cde',
-'b99c67 b55b32 298879 2b2448 659834 1a927e']
+'b99c67 b55b32 298879 2b2448 659834 1a927e',
+'b09a78 9e335b 45ac9b 24183f 526c50 566aca',
+'efb677 bd452b 657cca 452241 948039 36aada',
+'dfb376 d86a39 279f96 213d43 48892f 28bb94',
+'fff0cd e05241 2286bd 1f315c 55ac85 18bad0',
+'e9c373 b34530 518188 573332 a5ab45 47a7aa']
 
 def paint(p,seed):
     """Original low-resolution brushwork in a wrapping 64-pixel canvas."""
@@ -144,6 +149,17 @@ def paint(p,seed):
         save(6,mix(eye|(r<6),gold,ground(shade,.31)))
         save(10,mix(y<7+4*wave(2*x),leaf*.62,tiles[10]*255))
     # Wine velvet and an illustrated desert sunset for the screening room.
+    if p>=3:
+        # Cobra hood, pinion, urn, compass rose and beetle
+        a,b=abs(x-32),y-32
+        motifs=[(a<14+6*np.sin(b/6))&(abs(b)<23)&((a>9)|(a<3)),
+                (a<13-b*.32)&(abs(b)<24)&((b+a)%9<5),
+                ((abs(a-15+(.043*(b+4)**2))<3)&(abs(b)<20))|((b>16)&(b<21)&(a<12)),
+                (a+abs(b)*.23<6)|(a*.23+abs(b)<6)|(abs(r-18)<2),
+                ((a/16)**2+(b/22)**2<1)&((a>2)|(b>9))|(abs(a-21)<2)&(abs(b)<14)]
+        mark=motifs[p-3]
+        save(6,mix(mark,gold,ground(shade,.21)))
+        save(2,mix(rim,gold,mix(mark,sand,mix(abs(b)<25,blue*.79,shade))))
     save(30,tint(ground(red*.63+shade*.2,.14),1+.06*wave(4*x-4*y)))
     poster=tint(blue,.55+.5*y/64)
     poster=mix((x-41)**2+(y-36)**2<145,gold,poster)
